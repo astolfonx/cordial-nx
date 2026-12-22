@@ -12,6 +12,7 @@ translation layer, and none is planned
 |---|---|---|
 | x86-64 | `lib/x86_64/` from the APK | Supported. Needs SSE4.1; see [older processors](#older-x86-64-processors) |
 | aarch64 | `lib/arm64-v8a/` from the APK | Packages are published; **untested on real ARM64 hardware** |
+| Nintendo Switch (homebrew) | `lib/arm64-v8a/` from the APK | A separate port, [never run on a console](switch.md) |
 | Anything else | | Not supported |
 
 The architecture is fixed when Cordial is built, so a Cordial built for aarch64

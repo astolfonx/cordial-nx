@@ -64,7 +64,8 @@
         "group": "How it works",
         "pages": [
           "architecture",
-          "multiarch"
+          "multiarch",
+          "switch"
         ]
       },
       {

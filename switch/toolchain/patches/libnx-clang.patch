@@ -1,0 +1,167 @@
+diff --git a/nx/source/display/buffer_producer.c b/nx/source/display/buffer_producer.c
+index c74458e..5ae0a48 100644
+--- a/nx/source/display/buffer_producer.c
++++ b/nx/source/display/buffer_producer.c
+@@ -1,3 +1,4 @@
++#include <stddef.h>
+ #include <string.h>
+ #include "types.h"
+ #include "result.h"
+@@ -268,8 +269,11 @@ Result bqSetPreallocatedBuffer(Binder *b, s32 buf, const BqGraphicBuffer *input)
+             u32 numFds;
+             u32 numInts;
+ 
+-            u32 ints[input->native_handle->num_ints];
++            u32 ints[128];
+         } buf;
++        const size_t ints_size = input->native_handle->num_ints * sizeof(u32);
++        if (ints_size > sizeof(buf.ints)) return MAKERESULT(Module_Libnx, LibnxError_BadInput);
++        const size_t buf_size = offsetof(__typeof__(buf), ints) + ints_size;
+ 
+         // Serialize the buffer
+         buf.magic = 0x47424652; // GBFR (Graphic Buffer)
+@@ -282,9 +286,9 @@ Result bqSetPreallocatedBuffer(Binder *b, s32 buf, const BqGraphicBuffer *input)
+         buf.refcount = 0; // Official sw sets this to the output of android_atomic_inc(). We instead don't care and set it to zero since it is ignored during marshalling.
+         buf.numFds = 0;
+         buf.numInts = input->native_handle->num_ints;
+-        memcpy(buf.ints, input->native_handle+1, sizeof(buf.ints));
++        memcpy(buf.ints, input->native_handle+1, ints_size);
+ 
+-        parcelWriteFlattenedObject(&parcel, &buf, sizeof(buf));
++        parcelWriteFlattenedObject(&parcel, &buf, buf_size);
+     }
+ 
+     rc = parcelTransact(b, SET_PREALLOCATED_BUFFER, &parcel, &parcel_reply);
+diff --git a/nx/source/nvidia/ioctl/nvchannel.c b/nx/source/nvidia/ioctl/nvchannel.c
+index e29358e..311616c 100644
+--- a/nx/source/nvidia/ioctl/nvchannel.c
++++ b/nx/source/nvidia/ioctl/nvchannel.c
+@@ -1,3 +1,4 @@
++#include <stddef.h>
+ #include <string.h>
+ #include "types.h"
+ #include "result.h"
+@@ -28,17 +29,18 @@ Result nvioctlChannel_SubmitGpfifo(u32 fd, nvioctl_gpfifo_entry *entries, u32 nu
+         __nv_in    u32 num_entries;      // number of entries being submitted
+         __nv_in    u32 flags;
+         __nv_inout nvioctl_fence fence;  // returned new fence object for others to wait on
+-        __nv_in    nvioctl_gpfifo_entry entries[num_entries]; // depends on num_entries
++        __nv_in    nvioctl_gpfifo_entry entries[0x200]; // depends on num_entries
+     } data;
+ 
+-    memset(&data, 0, sizeof(data));
++    const size_t used = offsetof(__typeof__(data), entries) + num_entries*sizeof(data.entries[0]);
++    memset(&data, 0, used);
+     data.gpfifo = (u64)data.entries; // ignored
+     data.num_entries = num_entries;
+     data.flags = flags;
+     data.fence = *fence_inout;
+-    memcpy(data.entries, entries, sizeof(data.entries));
++    memcpy(data.entries, entries, num_entries*sizeof(data.entries[0]));
+ 
+-    rc = nvIoctl(fd, _NV_IOWR(0x48, 0x08, data), &data);
++    rc = nvIoctl(fd, _NV_IOC(_NV_IOC_READ|_NV_IOC_WRITE, 0x48, 0x08, used), &data);
+ 
+     if (R_SUCCEEDED(rc)) {
+         *fence_inout = data.fence;
+@@ -208,30 +210,29 @@ Result nvioctlChannel_Submit(u32 fd, const nvioctl_cmdbuf *cmdbufs, u32 num_cmdb
+         __nv_in    u32                 num_relocs;
+         __nv_in    u32                 num_syncpt_incrs;
+         __nv_in    u32                 num_fences;
+-        __nv_in    nvioctl_cmdbuf      cmdbufs     [num_cmdbufs];
+-        __nv_in    nvioctl_reloc       relocs      [num_relocs];
+-        __nv_in    nvioctl_reloc_shift reloc_shifts[num_relocs];
+-        __nv_in    nvioctl_syncpt_incr syncpt_incrs[num_syncpt_incrs];
+-        __nv_inout u32                 thresholds  [num_fences];
++        u8 rest[0x200 * 32];
+     } data;
+-
+-    memset(&data, 0, sizeof(data));
++    _Static_assert(sizeof(nvioctl_cmdbuf) <= 32 && sizeof(nvioctl_reloc) <= 24 && sizeof(nvioctl_syncpt_incr) <= 32, "rest");
++    u8* p = data.rest;
++    const size_t used = 16 + num_cmdbufs*sizeof(*cmdbufs) + num_relocs*(sizeof(*relocs)+sizeof(*reloc_shifts)) + num_syncpt_incrs*sizeof(*syncpt_incrs) + num_fences*4;
++    memset(&data, 0, used);
+     data.num_cmdbufs      = num_cmdbufs;
+     data.num_relocs       = num_relocs;
+     data.num_syncpt_incrs = num_syncpt_incrs;
+     data.num_fences       = num_fences;
+-    memcpy(data.cmdbufs,      cmdbufs,      sizeof(data.cmdbufs));
+-    memcpy(data.relocs,       relocs,       sizeof(data.relocs));
+-    memcpy(data.reloc_shifts, reloc_shifts, sizeof(data.reloc_shifts));
+-    memcpy(data.syncpt_incrs, syncpt_incrs, sizeof(data.syncpt_incrs));
++    memcpy(p, cmdbufs, num_cmdbufs*sizeof(*cmdbufs));           p += num_cmdbufs*sizeof(*cmdbufs);
++    memcpy(p, relocs, num_relocs*sizeof(*relocs));              p += num_relocs*sizeof(*relocs);
++    memcpy(p, reloc_shifts, num_relocs*sizeof(*reloc_shifts));  p += num_relocs*sizeof(*reloc_shifts);
++    memcpy(p, syncpt_incrs, num_syncpt_incrs*sizeof(*syncpt_incrs)); p += num_syncpt_incrs*sizeof(*syncpt_incrs);
++    u32* thresholds = (u32*)p;
+ 
+-    Result rc = nvIoctl(fd, _NV_IOWR(0, 0x01, data), &data);
++    Result rc = nvIoctl(fd, _NV_IOC(_NV_IOC_READ|_NV_IOC_WRITE, 0, 0x01, used), &data);
+ 
+     if (R_SUCCEEDED(rc)) {
+         for (int i = 0; i < num_fences; ++i) {
+             fences[i] = (nvioctl_fence){
+                 .id    = syncpt_incrs[i].syncpt_id,
+-                .value = data.thresholds[i],
++                .value = thresholds[i],
+             };
+         }
+     }
+@@ -296,15 +297,16 @@ Result nvioctlChannel_MapCommandBuffer(u32 fd, nvioctl_command_buffer_map *maps,
+         __nv_in    u32                        num_maps;
+         __nv_in    u32                        reserved;
+         __nv_in    u8                         is_compressed;
+-        __nv_inout nvioctl_command_buffer_map maps[num_maps];
++        __nv_inout nvioctl_command_buffer_map maps[0x200];
+     } data;
+ 
+-    memset(&data, 0, sizeof(data));
++    const size_t used = (offsetof(__typeof__(data), maps) + num_maps*sizeof(data.maps[0]) + _Alignof(__typeof__(data))-1) & ~(_Alignof(__typeof__(data))-1);
++    memset(&data, 0, used);
+     data.num_maps      = num_maps;
+     data.is_compressed = compressed;
+-    memcpy(data.maps, maps, sizeof(data.maps));
++    memcpy(data.maps, maps, num_maps*sizeof(data.maps[0]));
+ 
+-    Result rc = nvIoctl(fd, _NV_IOWR(0, 0x09, data), &data);
++    Result rc = nvIoctl(fd, _NV_IOC(_NV_IOC_READ|_NV_IOC_WRITE, 0, 0x09, used), &data);
+ 
+     if (R_SUCCEEDED(rc))
+         memcpy(maps, data.maps, num_maps * sizeof(nvioctl_command_buffer_map));
+@@ -320,13 +322,14 @@ Result nvioctlChannel_UnmapCommandBuffer(u32 fd, const nvioctl_command_buffer_ma
+         __nv_in    u32                        num_maps;
+         __nv_in    u32                        reserved;
+         __nv_in    u8                         is_compressed;
+-        __nv_inout nvioctl_command_buffer_map maps[num_maps];
++        __nv_inout nvioctl_command_buffer_map maps[0x200];
+     } data;
+ 
+-    memset(&data, 0, sizeof(data));
++    const size_t used = (offsetof(__typeof__(data), maps) + num_maps*sizeof(data.maps[0]) + _Alignof(__typeof__(data))-1) & ~(_Alignof(__typeof__(data))-1);
++    memset(&data, 0, used);
+     data.num_maps      = num_maps;
+     data.is_compressed = compressed;
+-    memcpy(data.maps, maps, sizeof(data.maps));
++    memcpy(data.maps, maps, num_maps*sizeof(data.maps[0]));
+ 
+-    return nvIoctl(fd, _NV_IOWR(0, 0x0a, data), &data);
++    return nvIoctl(fd, _NV_IOC(_NV_IOC_READ|_NV_IOC_WRITE, 0, 0x0a, used), &data);
+ }
+diff --git a/nx/source/runtime/exception.s b/nx/source/runtime/exception.s
+index 54cc4d0..8489ef1 100644
+--- a/nx/source/runtime/exception.s
++++ b/nx/source/runtime/exception.s
+@@ -15,8 +15,12 @@
+ 
+ .weak __libnx_exception_handler
+ 
++.section .text.__libnx_exception_entry, "ax", %progbits
+ .weak __libnx_exception_entry
+-CODE_BEGIN __libnx_exception_entry
++.type __libnx_exception_entry, %function
++.align 2
++.cfi_startproc
++__libnx_exception_entry:
+     cmp x1, #0
+     beq __libnx_exception_entry_abort
+ 

@@ -101,6 +101,7 @@ All 53. Status is marked where it is not plain "accepted"; [`analysis/handover.m
 | [`design/path-to-a-frame.md`](design/path-to-a-frame.md) | GameActivity, assets, surface |
 | [`base-evaluation.md`](base-evaluation.md) | Port-vs-write assessment of the prior art |
 | [`multiarch.md`](multiarch.md) | Multi-architecture decision |
+| [`switch.md`](switch.md) | The Nintendo Switch homebrew port: building it, installing it, and what has not been run |
 | [`design/flatpak-remote-signing.md`](design/flatpak-remote-signing.md) | The exact procedure for signing the Flatpak remote, for whoever holds the key |
 | [`design/apt-repository.md`](design/apt-repository.md) | The APT repository: the key, how it is published, and why official Debian is a different question |
 | [`design/rpm-repository.md`](design/rpm-repository.md) | The dnf repository: `$releasever` layout, the key, and why official Fedora is a different question |

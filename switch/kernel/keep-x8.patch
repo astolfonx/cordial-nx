@@ -1,0 +1,22 @@
+diff --git a/libraries/libmesosphere/source/arch/arm64/svc/kern_svc_handlers_asm.s b/libraries/libmesosphere/source/arch/arm64/svc/kern_svc_handlers_asm.s
+index a3ee735..f58f565 100644
+--- a/libraries/libmesosphere/source/arch/arm64/svc/kern_svc_handlers_asm.s
++++ b/libraries/libmesosphere/source/arch/arm64/svc/kern_svc_handlers_asm.s
+@@ -28,6 +28,7 @@ _ZN3ams4kern4arch5arm6412SvcHandler64Ev:
+     stp     x9, x10,  [sp, #(EXCEPTION_CONTEXT_X9_X10)]
+     str     x11,      [sp, #(EXCEPTION_CONTEXT_X11)]
+     str     x18,      [sp, #(EXCEPTION_CONTEXT_X18)]
++    str     x8,       [sp, #(EXCEPTION_CONTEXT_X8)]
+ 
+     mrs     x8, sp_el0
+     mrs     x9, elr_el1
+@@ -136,7 +137,8 @@ _ZN3ams4kern4arch5arm6412SvcHandler64Ev:
+     stp     x2,  x3,  [sp, #(EXCEPTION_CONTEXT_X2_X3)]
+     stp     x4,  x5,  [sp, #(EXCEPTION_CONTEXT_X4_X5)]
+     stp     x6,  x7,  [sp, #(EXCEPTION_CONTEXT_X6_X7)]
+-    stp     xzr, xzr, [sp, #(EXCEPTION_CONTEXT_X8_X9)]
++    /* NOTE: x8 is as the caller had it: on Linux it is the number of an svc #0. */
++    str     xzr,      [sp, #(EXCEPTION_CONTEXT_X9)]
+     stp     xzr, xzr, [sp, #(EXCEPTION_CONTEXT_X10_X11)]
+     stp     xzr, xzr, [sp, #(EXCEPTION_CONTEXT_X12_X13)]
+     stp     xzr, xzr, [sp, #(EXCEPTION_CONTEXT_X14_X15)]

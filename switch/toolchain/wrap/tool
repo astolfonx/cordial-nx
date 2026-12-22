@@ -1,0 +1,64 @@
+#!/bin/bash
+# The cross tools under the names configure scripts look for, all of them zig's
+# clang and lld. build.sh links aarch64-none-elf-{gcc,g++,cc,as,ld,ar,ranlib},
+# mcc and mc++ here. W is the work directory, Z zig's.
+export ZIG_GLOBAL_CACHE_DIR=$W/zc ZIG_LOCAL_CACHE_DIR=$W/zc
+n=$(basename "$0"); n=${n#aarch64-none-elf-}
+case $n in
+  ar|ranlib) exec "$Z/zig" $n "$@";;
+  ld) exec "$Z/zig" ld.lld "$@";;
+  strip) exit 0;;
+esac
+clang() {  # gcc's own flags dropped
+  local a=() m=()
+  for x in "$@"; do case $x in -mtp=soft|-specs=*) ;; *) a+=("$x");; esac; done
+  case $n in *++) m=(--driver-mode=g++);; esac
+  "$Z/zig" clang "${m[@]}" --target=aarch64-none-elf -nobuiltininc -idirafter "$Z/lib/include" -Wno-unused-command-line-argument "${a[@]}"
+}
+case $n in gcc|g++|cc|as) clang "$@"; exit;; esac
+
+# mcc, mc++: __thread through assembly. libnx keeps the thread pointer at
+# TLS+0x1F8, which GCC reads with __aarch64_read_tp and clang cannot, so each
+# read of TPIDRRO_EL0 that clang emits gets the load behind it.
+compile() {  # src obj flags...
+  local s=$1 o=$2; shift 2
+  case $s in *.S|*.s) clang -x assembler-with-cpp -c "$@" "$s" -o "$o"; return;; esac
+  clang -S -mtp=tpidrro_el0 -ftls-model=local-exec "$@" "$s" -o "$o.s" || return 1
+  awk '/^\t?\/\/APP/{a=1} /NO_APP/{a=0} {print} !a && /mrs[ \t]+x[0-9]+, TPIDRRO_EL0/{r=$2; sub(",","",r); print "\tldr\t" r ", [" r ", #0x1f8]"}' "$o.s" > "$o.t.s"
+  clang -c -march=armv8-a+crc+crypto "$o.t.s" -o "$o" && rm -f "$o.s" "$o.t.s"
+}
+P=$W/sysroot/aarch64-none-elf; N=$W/libnx/nx
+base=(-D__SWITCH__ -fPIC -march=armv8-a+crc+crypto -ffunction-sections -fdata-sections)
+inc=(-I"$HERE/include" -isystem "$P/include" -isystem "$N/include" -isystem "$N/external/bsd/include")
+case $n in *++) inc=(-include "$HERE/cxxcfg/__config_site" -nostdinc++ -I"$HERE/cxxcfg" -isystem "$Z/lib/libcxx/include" \
+  -isystem "$Z/lib/libcxxabi/include" -isystem "$Z/lib/libunwind/include" "${inc[@]}");; esac
+case " $* " in
+  *" -Wl,--version "*) echo "LLD 22.1.8 (compatible with GNU linkers)"; exit;;
+  *" --version "*|*" -dumpmachine "*|*" -print-"*|*" --print-"*) clang "$@"; exit;;
+esac
+mode=link out= src= prev= rest=() objs=()
+for a in "$@"; do
+  if [ "$prev" = -o ]; then out=$a prev=; continue; fi
+  if [ -n "$prev" ]; then rest+=("$a") prev=; continue; fi
+  case $a in
+    -o) prev=-o;;
+    -MF|-MQ|-MT|-include|-isystem|-x) rest+=("$a") prev=x;;
+    -c) mode=c;;
+    -E|-S) mode=E; rest+=("$a");;
+    -Wl,*|-l*|-L*) ;;
+    *.c|*.cpp|*.cc|*.S|*.s) src=$a;;
+    *.o|*.a) objs+=("$a");;
+    *) rest+=("$a");;
+  esac
+done
+if [ $mode = E ]; then
+  [ -n "$out" ] && rest+=(-o "$out")
+  [ -z "$src" ] && [[ " $* " != *" - "* ]] && src=-
+  clang "${base[@]}" "${inc[@]}" "${rest[@]}" ${src:+"$src"}; exit
+fi
+if [ $mode = c ]; then compile "$src" "${out:-$(basename "${src%.*}").o}" "${base[@]}" "${inc[@]}" "${rest[@]}"; exit; fi
+# A link, for Meson's checks only: build.sh links the program itself.
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+if [ -n "$src" ]; then compile "$src" "$t/a.o" "${base[@]}" "${inc[@]}" "${rest[@]}" || exit 1; objs+=("$t/a.o"); fi
+"$Z/zig" ld.lld -m aarch64elf -T "$HERE/switch.ld" -pie --no-dynamic-linker --gc-sections -z now "${objs[@]}" \
+  --start-group "$W"/lib/lib{cxx,nx,rt}.a "$P"/lib/lib{sysbase,c,m,pthread}.a "$W/obj/crt.o" --end-group -o "${out:-a.out}"

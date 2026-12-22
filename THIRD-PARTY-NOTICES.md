@@ -240,6 +240,35 @@ compiled only by the OpenXR layout test, not into any binary.
 
 ---
 
+## Nintendo Switch port (`switch/`)
+
+These concern only [`switch/`](switch), not the Linux builds. In this repository:
+
+- [`switch/toolchain/switch.ld`](switch/toolchain/switch.ld) and
+  [`libnx-clang.patch`](switch/toolchain/patches/libnx-clang.patch) are from and
+  for [libnx](https://github.com/switchbrew/libnx), ISC, "Copyright 2017-2018
+  libnx Authors".
+- The two `mesa-*.patch` files beside it are devkitPro's, from
+  [`pacman-packages`](https://github.com/devkitPro/pacman-packages), for Mesa, MIT.
+- [`switch/kernel/keep-x8.patch`](switch/kernel/keep-x8.patch) is a change to
+  [Atmosphere](https://github.com/Atmosphere-NX/Atmosphere), Copyright (c)
+  Atmosphère-NX. That is **GPL-2.0 only**, and so is the patch, unlike the rest
+  of Cordial. It is applied to Atmosphere and is no part of `cordial.nro`.
+
+`switch/toolchain/build.sh` downloads the following and links them into
+`cordial.nro`. Whoever passes that file on has to pass their notices on too:
+
+| Component | Licence | Text, under the build directory |
+|---|---|---|
+| libnx | ISC | `libnx/LICENSE.md` |
+| newlib | BSD and similar, per file | `newlib/COPYING.NEWLIB`, `newlib/COPYING.LIBGLOSS` |
+| Mesa 20.1 | MIT, mostly | `mesa/docs/license.html` |
+| libdrm_nouveau | MIT | the head of each file in `libdrm_nouveau/source/` |
+| libc++, libc++abi, libunwind | Apache-2.0 with LLVM exceptions | `LICENSE.TXT` in each, in the `ziglang` package |
+| Zig's compiler_rt | MIT | the [Zig](https://ziglang.org) distribution |
+
+---
+
 ## What is *not* here
 
 **Roblox.** Cordial contains no Roblox code, APK, asset or decompiled material,
