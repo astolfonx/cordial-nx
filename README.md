@@ -1,4 +1,4 @@
-> **Maintenance:** [@LimesKey](https://github.com/LimesKey) is the active maintainer.
+> **Owner of Cordial is** [@LimesKey](https://github.com/LimesKey).
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/luohoa97/cordial/main/packaging/banner.svg" alt="Cordial" width="460">
