@@ -52,7 +52,7 @@ pip install zstandard
 ### 2. Clone the repository and run the build script
 
 ```bash
-git clone https://github.com/cordial-nx/cordial-nx
+git clone https://github.com/astolfonx/cordial-nx
 cd cordial-nx
 ./switch/toolchain/build.sh
 ```
