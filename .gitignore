@@ -7,7 +7,12 @@ compile_commands.json
 
 # Never commit Roblox APKs or anything extracted from them.
 *.apk
+*.xapk
+*.apkm
+*.apks
 /apk/
+# What switch/prepare.py fills, as docs/switch.md names it.
+/card/
 /native/lib/
 .flatpak-builder/
 *.flatpak
