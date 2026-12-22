@@ -196,6 +196,19 @@ are in [`docs/install.md`](docs/install.md). The AUR has `cordial-bin`
 (prebuilt), `cordial` (built from source) and `cordial-git` (latest `main`);
 they can lag behind a release.
 
+**Nintendo Switch** (homebrew, Atmosphere): a port in [`switch/`](switch). It
+builds, but **it has never been run on a console**. Build it on x86-64 Linux, then
+fill the SD card from your own arm64-v8a Roblox APK:
+
+```bash
+git clone https://github.com/astolfonx/cordial-nx && cd cordial-nx
+switch/toolchain/build.sh
+mkdir -p card
+switch/prepare.py --sd card --nro switch/build/cordial.nro base.apk split_config.arm64_v8a.apk
+```
+
+Every step, Windows included, is in [`docs/switch.md`](docs/switch.md).
+
 **From source:**
 
 ```bash

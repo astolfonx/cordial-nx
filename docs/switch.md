@@ -15,31 +15,97 @@ engine on Horizon, the Switch's own system, without Linux or Android.
 
 ## What you need
 
-- A Switch that runs Atmosphere. Use emuMMC, and an account you can afford to
-  lose: this is an unofficial client on a modified console.
+- A Switch that already runs Atmosphere. Use emuMMC, and an account you can
+  afford to lose: this is an unofficial client on a modified console.
+- An installed game, or a cartridge. Cordial needs the memory a game gets.
 - Your own Roblox APK, **arm64-v8a**, with its splits. Cordial contains no part
   of Roblox and does not fetch one.
 - About 1 GB free on the SD card (INFERRED).
-- To build: x86-64 Linux with git, make, gcc, patch, python3 and its venv, and
-  about 2 GB of disk. devkitPro is not needed.
+- x86-64 Linux with about 2 GB of disk to build on. devkitPro is not needed. It
+  has been built on Debian 12 only; Windows through WSL is INFERRED.
 
-## Build and install
+## 1. Get a Linux terminal
 
+On Linux, open one. On Windows, run this in PowerShell as administrator, restart
+when asked, then open **Ubuntu 22.04** from the Start menu:
+
+    wsl --install -d Ubuntu-22.04
+
+Work in the Linux home folder, not under `/mnt/c`, and in a path without spaces.
+
+## 2. Build it
+
+    sudo apt update
+    sudo apt install git build-essential python3 python3-venv zstd
+    git clone https://github.com/astolfonx/cordial-nx
+    cd cordial-nx
     switch/toolchain/build.sh
-    switch/prepare.py --sd /path/to/card --nro switch/build/cordial.nro base.apk split_config.arm64_v8a.apk
 
-`prepare.py` also takes one `.xapk`, `.apkm` or `.apks`. It puts the engine, its
-assets, its version and Roblox's public settings document in `switch/cordial/`
-on the card. The document is compressed with zstd: Python before 3.14 needs
-`pip install zstandard`, or the `zstd` program. Roblox changes the settings
-often; `prepare.py --sd /path/to/card --settings-only` refreshes them.
+This downloads and compiles the C library, libnx and Mesa as well, which took
+10 minutes on two cores. It ends with tests; the result is
+`switch/build/cordial.nro`. After a failure run it again: it goes on from where
+it was.
 
-Hold **R** while starting an installed game and open Cordial from the homebrew
-menu that appears. Opened from the Album it has too little memory, and says so.
+## 3. Get Roblox's APK
+
+From an Android phone with Roblox installed, USB debugging on, and
+[adb](https://developer.android.com/tools/releases/platform-tools):
+
+    adb shell pm path com.roblox.client
+
+Copy `base.apk` and `split_config.arm64_v8a.apk` from the paths it prints, with
+`adb pull PATH` for each, leaving out the `package:` in front. A phone that lists
+no `arm64_v8a` split has either one whole APK, which will do if it holds that
+build, or a 32-bit build, which will not. `prepare.py` says which.
+
+An `.xapk`, `.apkm` or `.apks` works too. `prepare.py` does not check who signed
+it, so take it from somewhere you trust.
+
+## 4. Fill the SD card
+
+Put the APKs in `cordial-nx`. In WSL, `explorer.exe .` opens that folder in
+Windows. Then:
+
+    mkdir -p card
+    switch/prepare.py --sd card --nro switch/build/cordial.nro base.apk split_config.arm64_v8a.apk
+
+It ends with `ready: card/switch/cordial`. Copy the `switch` folder from `card`
+to the root of the SD card, merging it with the one there. If the card is mounted
+in Linux, name it after `--sd` instead and skip the copying.
+
+The card should then hold:
+
+    switch/cordial/cordial.nro
+    switch/cordial/client-settings.json
+    switch/cordial/engine-version
+    switch/cordial/lib/libroblox.so
+    switch/cordial/assets/...
+
+`client-settings.json` is Roblox's public settings document, downloaded by
+`prepare.py`. If that fails, open the address it prints in a browser and pass the
+file with `--settings FILE`.
+
+## 5. Start it
+
+1. Put the card back and start Atmosphere, connected to the internet.
+2. Hold **R** and start a game. Keep holding until the homebrew menu appears. It
+   must not say "Applet Mode"; opened from the Album, Cordial has too little
+   memory.
+3. Open Cordial.
+
+## Updating
+
+    git pull
+    switch/toolchain/build.sh port
+    switch/prepare.py --sd card --settings-only --nro switch/build/cordial.nro
+
+Copy the folder to the card again. The last command also refreshes the settings,
+which Roblox changes often. For a new Roblox version, repeat steps 3 and 4.
 
 ## When it stops
 
-Everything is in `switch/cordial/cordial.log`, begun afresh at each start. A
+Everything is in `switch/cordial/cordial.log` on the card, begun afresh at each
+start: copy it before trying again, and attach it to a report. A
 crash is reported there with its registers and a backtrace as offsets into
 `libroblox.so`. Check a log before sharing it: Cordial writes no cookie or name
 to it, but the engine's own messages are not filtered.

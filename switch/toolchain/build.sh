@@ -30,7 +30,7 @@ objects() {
 }
 
 tools() {
-  [ -x "$W/venv/bin/meson" ] || { python3 -m venv "$W/venv"; pip install -q ziglang==0.17.1 cmake ninja meson==1.5.2 mako packaging setuptools; }
+  [ -x "$W/venv/bin/meson" ] || { python3 -m venv "$W/venv"; pip install -q ziglang==0.17.1 cmake ninja meson==1.5.2 mako packaging setuptools==80.9.0; }
   fetch newlib https://github.com/devkitPro/newlib 57bd8e1ade3cf46d2e61a72516ac8bfaf8fdfd62
   fetch libnx https://github.com/switchbrew/libnx 846b36ed45ee65afaafc683edc77cb115b58c689
   fetch mesa https://github.com/devkitPro/mesa 05fc4b1d449b8fe12cf1a47b46c4a1c1f4e4e3a6
