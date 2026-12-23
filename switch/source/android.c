@@ -239,7 +239,7 @@ static const struct { const char* name; const void* p; } g_table[] = {
     A("AConfiguration_getLanguage", c_language), A("AConfiguration_getCountry", c_country),
     A("AConfiguration_getNavHidden", c_nav_hidden), A("AConfiguration_getScreenSize", c_screen_size),
     A("AConfiguration_getScreenWidthDp", c_width_dp), A("AConfiguration_getScreenHeightDp", c_height_dp),
-    A("ALooper_acquire", l_acquire), A("ALooper_release", l_release), A("ALooper_forThread", l_for_thread),
+    A("ALooper_acquire", l_acquire), A("ALooper_wake", l_poke), A("ALooper_release", l_release), A("ALooper_forThread", l_for_thread),
     A("ALooper_prepare", l_prepare), A("ALooper_addFd", l_add), A("ALooper_removeFd", l_remove), A("ALooper_pollOnce", l_poll_once),
     A("ANativeWindow_fromSurface", w_from_surface), A("ANativeWindow_acquire", w_ref), A("ANativeWindow_release", w_ref),
     A("ANativeWindow_getWidth", w_width), A("ANativeWindow_getHeight", w_height),

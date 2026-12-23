@@ -18,7 +18,7 @@
 
 - **Native Execution on Horizon OS** — Directly loads `libroblox.so` (arm64-v8a) into process code memory with support for standard Android relocations and packed RELR/APS2 tables.
 - **Zero-Dependency Self-Contained Toolchain** — Builds newlib, libnx, libc++, libc++abi, libunwind, libjnivm, libdrm_nouveau, and Mesa 20.1 (EGL / GLESv2) from scratch via ziglang — no pre-installed devkitPro required.
-- **Lazy Virtual Memory & Exception Handling** — Implements `mmap`/`mprotect` in 64 KB granules backed on first access via Data Abort traps, preserving strict W^X kernel policies.
+- **Lazy Virtual Memory & Exception Handling** — Implements `mmap`/`mprotect` backed on first access, up to 1 MB at a time, via Data Abort traps, preserving strict W^X kernel policies.
 - **Hardware 3D Rendering & Audio** — Connects `ANativeWindow` to `NWindow` via Mesa's Gallium nouveau driver for Tegra X1, with audio routed through `audout`.
 - **Full Joy-Con & Touch Support** — Maps Switch controllers (sticks, triggers, D-pad, face buttons) and handheld touchscreen events directly to Roblox's native input callbacks.
 - **Automated SD Card Preparation** — Includes `switch/prepare.py` to unpack `.apk`, split APKs, or `.xapk` archives, extract SSL certificates, and fetch client settings automatically.
@@ -98,7 +98,7 @@ python3 switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/cordi
 Then open `sdmc/switch/cordial/cordial.nro` in Eden. On Windows the card is `%APPDATA%\eden\sdmc`; [docs/switch.md](docs/switch.md#emulator) has the steps.
 
 > [!WARNING]
-> This build has never been run in an emulator, only under a test model of Eden's kernel. Expect Eden to close about a minute after joining a game: it aborts on the raw `svc #0` calls described under Known Limitations.
+> In Eden v0.2.1 it has loaded `libroblox.so` and then stopped on a memory limit. That is fixed under a test model of Eden's kernel, but not yet confirmed in Eden. Expect Eden to close about a minute after joining a game: it aborts on the raw `svc #0` calls described under Known Limitations.
 
 ---
 
@@ -122,7 +122,7 @@ Selecting any text field automatically invokes the Horizon OS software keyboard.
 | Component | Description |
 |---|---|
 | `switch/source/elf_load.c` | Custom ARM64 ELF loader, RELR/APS2 relocator, and symbol resolver |
-| `switch/source/vmem.c` | Virtual address reservation and 64 KB demand-paged granule allocator |
+| `switch/source/vmem.c` | Virtual address reservation and demand-paged allocator, up to 1 MB at a time |
 | `switch/source/exception.c` | Hardware exception trampoline for page faults, raw `svc #0` traps, and crash dumps |
 | `switch/source/guest_*.c` | Threading (TPIDR_EL0 Bionic TLS isolation), epoll/timers, and POSIX syscalls |
 | `switch/source/sockets.c` | BSD socket translation layer for HTTPS and RakNet UDP traffic |

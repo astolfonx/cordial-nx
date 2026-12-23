@@ -79,6 +79,7 @@ static char* w_fgets(char* s, int n, FILE* f) { return fgets(s, n, F(f)); }
 static int w_fputc(int c, FILE* f) { return fputc(c, F(f)); }
 static int w_fputs(const char* s, FILE* f) { return fputs(s, F(f)); }
 static int w_getc(FILE* f) { return getc(F(f)); }
+static int w_fgetc(FILE* f) { return fgetc(F(f)); }
 static int w_ungetc(int c, FILE* f) { return ungetc(c, F(f)); }
 static wint_t w_getwc(FILE* f) { return getwc(F(f)); }
 static wint_t w_ungetwc(wint_t c, FILE* f) { return ungetwc(c, F(f)); }
@@ -171,6 +172,10 @@ static ssize_t w_write_chk(int fd, const void* p, size_t n, size_t room) {
 static ssize_t w_writev(int fd, const void* v, int n) { return R(k_writev(fd, v, n)); }
 static ssize_t w_pread(int fd, void* p, size_t n, int64_t o) { return R(k_pread(fd, p, n, o)); }
 static ssize_t w_pwrite(int fd, const void* p, size_t n, int64_t o) { return R(k_pwrite(fd, p, n, o)); }
+static ssize_t w_pread_chk(int fd, void* p, size_t n, int64_t o, size_t room) {
+    if (n > room) fatal_("__pread_chk: %zu bytes into %zu", n, room);
+    return w_pread(fd, p, n, o);
+}
 static int64_t w_lseek(int fd, int64_t o, int w) { return R(k_lseek(fd, o, w)); }
 static int w_stat(const char* p, void* st) { return (int)R(k_stat(p, st)); }
 static int w_fstat(int fd, void* st) { return (int)R(k_fstat(fd, st)); }
@@ -448,6 +453,7 @@ static int w_uid(void) { return 10000; }
 static int w_zero(void) { return 0; }
 static int w_getpwuid_r(unsigned u, void* pw, char* b, size_t n, void** out) { return *out = NULL, 0; }  // no such user
 static int w_fork(void) { return (int)unsupported("fork", LE_NOSYS); }
+static int w_system(const char* c) { return c ? (int)unsupported("system", LE_NOSYS) : 0; }  // 0: there is no shell
 static int w_exec(const char* p, char* const a[]) { return (int)unsupported("exec", LE_ACCES); }
 static int w_waitpid(int p, int* s, int o) { return (int)R(-10); }  // ECHILD
 static long w_ptrace(int r) { return unsupported("ptrace", LE_PERM); }
@@ -607,9 +613,9 @@ static const Import g_table[] = {
     // Same in both.
     N(acos), N(acosf), N(asin), N(asinf), N(atan), N(atan2), N(atan2f), N(atanf), N(cbrt), N(cbrtf), N(cos), N(cosf),
     N(cosh), N(coshf), N(erfcf), N(erff), N(exp), N(exp2), N(exp2f), N(expf), N(expm1), N(fmal), N(fmod), N(fmodf),
-    N(frexp), N(frexpf), N(hypotf), N(ilogb), N(ldexp), N(ldexpf), N(llround), N(llroundf), N(log), N(log10), N(log10f),
-    N(log2), N(log2f), N(logf), N(lround), N(lroundf), N(modf), N(modff), N(nan), N(nextafterf), N(pow), N(powf), N(powl),
-    N(remainderf), N(remquof), N(round), N(sin), N(sincos), N(sincosf), N(sinf), N(sinh), N(sinhf), N(tan), N(tanf),
+    N(frexp), N(frexpf), N(hypotf), N(ilogb), N(ldexp), N(ldexpf), N(llround), N(llroundf), N(llroundl), N(log), N(log10), N(log10f),
+    N(log2), N(log2f), N(logf), N(lround), N(lroundf), N(modf), N(modff), N(nan), N(nextafter), N(nextafterf), N(pow), N(powf), N(powl),
+    N(remainderf), N(remquof), N(round), N(roundl), N(scalbn), N(sin), N(sincos), N(sincosf), N(sinf), N(sinh), N(sinhf), N(tan), N(tanf),
     N(tanh), N(tanhf), W(finitef),
     N(atof), N(atoi), N(atol), N(atoll), N(bsearch), N(difftime), N(ldiv), N(qsort), N(rand), N(random), N(srand),
     N(strtod), N(strtof), N(strtol), N(strtold_l), N(strtoll), N(strtoll_l), N(strtoul), N(strtoull), N(strtoull_l),
@@ -628,11 +634,11 @@ static const Import g_table[] = {
     N(__cxa_finalize),
     // Wrapped.
     A("__errno", guest_errno), W(fopen), W(fdopen), W(fclose), W(fflush), W(feof), W(ferror), W(clearerr), W(fileno),
-    W(fgets), W(fputc), W(fputs), W(getc), W(ungetc), W(getwc), W(ungetwc), W(fputwc), W(fseek), A("fseeko", w_fseek),
+    W(fgets), W(fputc), W(fputs), W(getc), W(fgetc), W(ungetc), W(getwc), W(ungetwc), W(fputwc), W(fseek), A("fseeko", w_fseek),
     W(ftell), A("ftello", w_ftell), W(setvbuf), W(fread), W(fwrite), A("__fread_chk", w_fread_chk),
     A("__fwrite_chk", w_fwrite_chk), W(vfprintf), W(fprintf), W(fscanf), W(vasprintf), W(getcwd), W(realpath),
     W(open), A("__open_2", w_open_2), W(close), W(read), W(write), A("__read_chk", w_read_chk), A("__write_chk", w_write_chk),
-    W(writev), W(pread), A("pread64", w_pread), W(pwrite), W(lseek), W(stat), A("lstat", w_stat), W(fstat), W(access),
+    W(writev), W(pread), A("__pread_chk", w_pread_chk), A("pread64", w_pread), W(pwrite), W(lseek), W(stat), A("lstat", w_stat), W(fstat), W(access),
     W(unlink), W(rmdir), W(mkdir), W(rename), W(remove), W(ftruncate), W(fsync), W(readlink),
     A("__readlink_chk", w_readlink_chk), W(fcntl), W(ioctl), W(posix_fallocate), W(fchmod), W(fchown), W(utimes),
     A("utime", w_utimes), W(statvfs), W(opendir), W(readdir), W(closedir),
@@ -647,7 +653,7 @@ static const Import g_table[] = {
     W(sysconf), W(getauxval), A("__system_property_get", w_property), W(getpriority), W(setpriority), W(sched_getscheduler),
     W(sched_setscheduler), W(sched_getparam), A("sched_get_priority_max", w_sched_prio), A("sched_get_priority_min", w_sched_prio),
     W(sched_getcpu), W(sched_yield), A("getuid", w_uid), A("geteuid", w_uid), A("getgid", w_uid), A("getppid", w_zero),
-    A("gettid", guest_tid), W(getpwuid_r), W(fork), A("execv", w_exec), A("execve", w_exec), W(waitpid), W(ptrace), W(alarm),
+    A("gettid", guest_tid), W(getpwuid_r), W(fork), A("execv", w_exec), A("execve", w_exec), W(system), W(waitpid), W(ptrace), W(alarm),
     A("tcgetattr", w_tcattr), A("tcsetattr", w_tcattr), W(getpagesize), W(prctl), W(syscall), A("sysinfo", guest_sysinfo),
     A("uname", guest_uname), A("getentropy", w_random), W(arc4random_buf),
     W(sigaction), W(signal), A("pthread_sigmask", w_sigmask), W(sigemptyset), W(sigfillset), W(sigaltstack), W(raise),

@@ -11,6 +11,12 @@
 // Atmosphere's kern_k_memory_block.hpp); svcMapProcessMemory needs a source
 // the heap is not.
 //
+// Every such mapping costs the kernel two memory blocks, one for each side, and
+// neighbours never merge. An application has 20000 of them (Atmosphere's
+// kern_kernel.hpp; Eden has the same), so 64 KiB at a time ran out at 615 MB,
+// with svc error 0xce01. Granules are therefore backed a window at a time: up to
+// 1 MiB, less in a small region. A window is backed as a whole or not at all.
+//
 // An emulator does not deliver the abort: the read gives 0, the write is lost
 // and the program carries on wrong. So there (EMULATOR) a granule is backed as
 // soon as a page of it may be accessed. Address space alone still costs
@@ -25,6 +31,7 @@
 
 #define GRANULE 0x10000ull
 #define SLAB_GRANULES 32
+#define WINDOW_MAX 16  // granules
 #define L_EINVAL 22
 #define L_ENOMEM 12
 #define L_EACCES 13
@@ -42,6 +49,7 @@ typedef struct Slab {
 typedef struct Region {
     struct Region* next;
     uint64_t base, size;       // granule-aligned
+    uint64_t win;              // granules in a window
     uint64_t live_pages;       // pages not yet unmapped
     VirtmemReservation* rv;
     uint8_t** backing;         // heap address of each granule, NULL when unbacked
@@ -62,12 +70,16 @@ static Handle g_self;
 
 void vmem_init(void) { g_self = own_process(); }
 
-static uint8_t* granule_get(void) {
+// `n` granules in one piece.
+static uint8_t* granules_get(uint64_t n) {
+    const uint32_t want = (1u << n) - 1;
     for (Slab* s = g_slabs; s; s = s->next) {
         if (s->used == UINT32_MAX) continue;
-        int i = __builtin_ctz(~s->used);
-        s->used |= 1u << i;
-        return s->mem + (uint64_t)i * GRANULE;
+        for (uint64_t i = 0; i + n <= SLAB_GRANULES; i++) {
+            if (s->used >> i & want) continue;
+            s->used |= want << i;
+            return s->mem + i * GRANULE;
+        }
     }
     Slab* s = calloc(1, sizeof *s);
     if (!s) return NULL;
@@ -76,17 +88,17 @@ static uint8_t* granule_get(void) {
         free(s);
         return NULL;
     }
-    s->used = 1;
+    s->used = want;
     s->next = g_slabs;
     g_slabs = s;
     return s->mem;
 }
 
-static void granule_put(uint8_t* p) {
+static void granules_put(uint8_t* p, uint64_t n) {
     for (Slab** link = &g_slabs; *link; link = &(*link)->next) {
         Slab* s = *link;
         if (p < s->mem || p >= s->mem + SLAB_GRANULES * GRANULE) continue;
-        s->used &= ~(1u << ((uint64_t)(p - s->mem) / GRANULE));
+        s->used &= ~(((1u << n) - 1) << ((uint64_t)(p - s->mem) / GRANULE));
         if (!s->used) {
             *link = s->next;
             free(s->mem);
@@ -96,13 +108,18 @@ static void granule_put(uint8_t* p) {
     }
 }
 
+static uint64_t source_of(const Region* r, uint64_t p) {
+    const uint64_t per = GRANULE / PAGE;
+    return (uint64_t)r->backing[p / per] + (p % per) * PAGE;
+}
+
 static uint32_t hos_perm(int prot) {
     if (prot & P_EXEC) return Perm_Rx;
     if (prot & P_WRITE) return Perm_Rw;
     return prot & P_READ ? Perm_R : Perm_None;
 }
 
-// One run of backed pages in one granule, all in one state, to `prot`.
+// One run of backed pages in one window, all in one state, to `prot`.
 //
 // The kernel keeps code and data apart. A page starts as code; the first write
 // permission makes it data for good, after which only svcSetMemoryPermission
@@ -111,14 +128,16 @@ static uint32_t hos_perm(int prot) {
 // thread that touches it in between faults, waits here for g_lock and retries.
 // (In an emulator that access is lost instead; no way round it is known.)
 static bool set_run(Region* r, uint64_t p0, uint64_t p1, int prot) {
-    const uint64_t per = GRANULE / PAGE;
     uint64_t dst = r->base + p0 * PAGE, len = (p1 - p0) * PAGE;
-    uint64_t src = (uint64_t)r->backing[p0 / per] + (p0 % per) * PAGE;
     bool code = r->page[p0] & PG_CODE;
     Result rc = 0;
     if (!code && (prot & P_EXEC)) {
-        rc = svcUnmapProcessCodeMemory(g_self, dst, src, len);
-        if (R_SUCCEEDED(rc)) rc = svcMapProcessCodeMemory(g_self, dst, src, len);
+        for (uint64_t p = p0, q; p < p1 && R_SUCCEEDED(rc); p = q) {
+            uint64_t src = source_of(r, p), at = r->base + p * PAGE;
+            for (q = p + 1; q < p1 && source_of(r, q) == src + (q - p) * PAGE;) q++;
+            rc = svcUnmapProcessCodeMemory(g_self, at, src, (q - p) * PAGE);
+            if (R_SUCCEEDED(rc)) rc = svcMapProcessCodeMemory(g_self, at, src, (q - p) * PAGE);
+        }
         if (R_FAILED(rc)) {
             logf_("vmem: cannot make %#llx executable: %#x", (unsigned long long)dst, rc);
             return false;
@@ -138,14 +157,14 @@ static bool set_run(Region* r, uint64_t p0, uint64_t p1, int prot) {
     return true;
 }
 
-// Splits [p0, p1) into runs that share a granule, a state and a protection.
+// Splits [p0, p1) into runs that share a window, a state and a protection.
 // `prot` < 0 means each page's own.
 static bool commit(Region* r, uint64_t g);
 static bool apply(Region* r, uint64_t p0, uint64_t p1, int prot) {
-    const uint64_t per = GRANULE / PAGE;
+    const uint64_t per = GRANULE / PAGE, win = r->win * per;
     bool ok = true;
     while (p0 < p1) {
-        uint64_t end = (p0 / per + 1) * per;
+        uint64_t end = (p0 / win + 1) * win;
         if (end > p1) end = p1;
         uint64_t q = p0 + 1;
         while (q < end && r->page[q] == r->page[p0]) q++;
@@ -166,40 +185,63 @@ static bool apply(Region* r, uint64_t p0, uint64_t p1, int prot) {
     return ok;
 }
 
+static uint64_t window_end(const Region* r, uint64_t first) {
+    uint64_t all = r->size / GRANULE;
+    return first + r->win < all ? first + r->win : all;
+}
+
+// Unbacks the window that granule g is in.
+static void decommit(Region* r, uint64_t g) {
+    const uint64_t per = GRANULE / PAGE;
+    uint64_t n, at = g - g % r->win, end = window_end(r, at);
+    for (; at < end; at += n) {
+        uint8_t* src = r->backing[at];
+        n = 1;
+        if (!src) continue;
+        while (at + n < end && r->backing[at + n] == src + n * GRANULE) n++;
+        // The kernel unmaps one state at a time.
+        for (uint64_t p = at * per, q, last = (at + n) * per; p < last; p = q) {
+            for (q = p + 1; q < last && (r->page[q] & PG_CODE) == (r->page[p] & PG_CODE);) q++;
+            Result rc = svcUnmapProcessCodeMemory(g_self, r->base + p * PAGE, source_of(r, p), (q - p) * PAGE);
+            if (R_FAILED(rc)) fatal_("vmem: cannot unback %#llx: %#x", (unsigned long long)(r->base + p * PAGE), rc);
+        }
+        for (uint64_t i = 0; i < n; i++) r->backing[at + i] = NULL;
+        g_committed -= n * GRANULE;
+        granules_put(src, n);
+    }
+}
+
+// Backs the window that granule g is in, in one piece if the heap has one.
 static bool commit(Region* r, uint64_t g) {
     if (r->backing[g]) return true;
     const uint64_t per = GRANULE / PAGE;
-    uint8_t* src = granule_get();
-    if (!src) return false;
-    memset(src, 0, GRANULE);  // mmap promises zeroes
-    uint64_t dst = r->base + g * GRANULE;
-    Result rc = svcMapProcessCodeMemory(g_self, dst, (uint64_t)src, GRANULE);
-    if (R_FAILED(rc)) {
-        logf_("vmem: cannot back %#llx: %#x", (unsigned long long)dst, rc);
-        granule_put(src);
+    uint64_t first = g - g % r->win, end = window_end(r, first), at = first, n = r->win;
+    while (at < end) {
+        if (n > end - at) n = end - at;
+        uint8_t* src = granules_get(n);
+        if (!src && n > 1) {
+            n /= 2;
+            continue;
+        }
+        if (!src) break;
+        memset(src, 0, n * GRANULE);  // mmap promises zeroes
+        uint64_t dst = r->base + at * GRANULE;
+        Result rc = svcMapProcessCodeMemory(g_self, dst, (uint64_t)src, n * GRANULE);
+        if (R_FAILED(rc)) {
+            logf_("vmem: cannot back %#llx: %#x", (unsigned long long)dst, rc);
+            granules_put(src, n);
+            break;
+        }
+        for (uint64_t i = 0; i < n; i++) r->backing[at + i] = src + i * GRANULE;
+        for (uint64_t p = at * per; p < (at + n) * per; p++) r->page[p] |= PG_CODE;
+        g_committed += n * GRANULE;
+        at += n;
+    }
+    if (at < end) {
+        decommit(r, first);
         return false;
     }
-    r->backing[g] = src;
-    g_committed += GRANULE;
-    for (uint64_t p = g * per; p < (g + 1) * per; p++) r->page[p] |= PG_CODE;
-    return apply(r, g * per, (g + 1) * per, -1);
-}
-
-static void decommit(Region* r, uint64_t g) {
-    uint8_t* src = r->backing[g];
-    if (!src) return;
-    const uint64_t per = GRANULE / PAGE;
-    // The kernel unmaps one state at a time.
-    for (uint64_t p = 0; p < per;) {
-        uint64_t q = p + 1, at = g * per;
-        while (q < per && (r->page[at + q] & PG_CODE) == (r->page[at + p] & PG_CODE)) q++;
-        Result rc = svcUnmapProcessCodeMemory(g_self, r->base + (at + p) * PAGE, (uint64_t)src + p * PAGE, (q - p) * PAGE);
-        if (R_FAILED(rc)) fatal_("vmem: cannot unback %#llx: %#x", (unsigned long long)(r->base + at * PAGE), rc);
-        p = q;
-    }
-    r->backing[g] = NULL;
-    g_committed -= GRANULE;
-    granule_put(src);
+    return apply(r, first * per, end * per, -1);
 }
 
 static Region* find(uint64_t addr) {
@@ -209,7 +251,7 @@ static Region* find(uint64_t addr) {
 }
 
 static void destroy(Region* r) {
-    for (uint64_t g = 0; g < r->size / GRANULE; g++) decommit(r, g);
+    for (uint64_t g = 0; g < r->size / GRANULE; g += r->win) decommit(r, g);
     virtmemLock();
     if (r->rv) virtmemRemoveReservation(r->rv);
     virtmemUnlock();
@@ -246,24 +288,30 @@ static Region* reserve(uint64_t len) {
         return NULL;
     }
     r->size = size;
+    // A window touched once costs all of itself, so only a quarter of a region
+    // at most. In an emulator what is mapped is backed anyway.
+    r->win = size / GRANULE / (EMULATOR ? 1 : 4);
+    if (r->win < 1) r->win = 1;
+    if (r->win > WINDOW_MAX) r->win = WINDOW_MAX;
     r->next = g_regions;
     g_regions = r;
     g_reserved += size;
     return r;
 }
 
-// Whole granules go back to the heap; the pages of a shared one are zeroed.
+// Whole windows go back to the heap; the pages of a shared one are zeroed.
 // `keep`: whatever may be accessed stays backed, for want of a fault to back
 // it again.
 static void discard(Region* r, uint64_t p0, uint64_t p1, bool keep) {
     const uint64_t per = GRANULE / PAGE;
-    for (uint64_t g = p0 / per; g * per < p1; g++) {
+    for (uint64_t g = p0 / per / r->win * r->win; g * per < p1; g += r->win) {
         if (!r->backing[g]) continue;
-        uint64_t a = g * per > p0 ? g * per : p0;
-        uint64_t b = (g + 1) * per < p1 ? (g + 1) * per : p1;
+        uint64_t first = g * per, last = window_end(r, g) * per;
+        uint64_t a = first > p0 ? first : p0;
+        uint64_t b = last < p1 ? last : p1;
         bool open = false;
         for (uint64_t p = a; keep && p < b; p++) open |= (r->page[p] & PG_PROT) != 0;
-        if (b - a == per && !open) decommit(r, g);
+        if (a == first && b == last && !open) decommit(r, g);
         else
             for (uint64_t p = a; p < b;) {
                 uint64_t q = p + 1;
@@ -382,12 +430,12 @@ int64_t vmem_munmap(uint64_t addr, uint64_t len) {
             continue;
         }
         const uint64_t per = GRANULE / PAGE;
-        for (uint64_t g = p0 / per; g * per < p1; g++) {
+        for (uint64_t g = p0 / per / r->win * r->win; g * per < p1; g += r->win) {
             bool live = false;
-            for (uint64_t p = g * per; p < (g + 1) * per; p++) live |= r->page[p] & PG_MAPPED;
+            for (uint64_t p = g * per; p < window_end(r, g) * per; p++) live |= r->page[p] & PG_MAPPED;
             if (!live) decommit(r, g);
         }
-        // What shares a granule with a live page stays, unreadable; a later
+        // What shares a window with a live page stays, unreadable; a later
         // MAP_FIXED clears it.
         apply(r, p0, p1, 0);
     }
