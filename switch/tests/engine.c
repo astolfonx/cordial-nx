@@ -90,6 +90,20 @@ static void memory(void) {
     CHECK(p[(1ul << 30) + 0x1000] == 1 && p[(1ul << 30) + 0x2000] == 3);
     CHECK(munmap(p, 4ul << 30) == 0);
 
+    // The kernel describes memory in blocks and has few. 64 KB at a time this
+    // takes 1280 of the 600 that build.sh allows.
+    step = "40 MB, all of it touched";
+    p = mmap(0, 40ul << 20, 3, 0x22, -1, 0);
+    CHECK(p != (u8*)-1);
+    for (u64 at = 0; p != (u8*)-1 && at < 40ul << 20; at += 0x10000) p[at] = 1;
+    CHECK(p[(40ul << 20) - 0x10000] == 1 && munmap(p, 40ul << 20) == 0);
+    step = "a hole in a reservation";
+    p = mmap(0, 8ul << 20, 3, 0x22, -1, 0);
+    p[0] = 1, p[0x2F0000] = 2, p[0x3FFFFF] = 3, p[0x400000] = 4;
+    CHECK(munmap(p + 0x2F0000, 0x110000) == 0 && p[0] == 1 && p[0x400000] == 4);
+    CHECK(mmap(p + 0x2F0000, 0x110000, 3, 0x32, -1, 0) == p + 0x2F0000 && !p[0x2F0000] && !p[0x3FFFFF]);
+    CHECK(munmap(p, 8ul << 20) == 0);
+
     step = "code: write, seal, run, rewrite, run";
     u32* c = mmap(0, 0x4000, 3, 0x22, -1, 0);
     c[0] = 0x52800540, c[1] = 0xd65f03c0;  // mov w0, #42; ret
@@ -102,6 +116,14 @@ static void memory(void) {
     flush(c);
     CHECK(((int (*)(void))c)() == 7);
     CHECK(munmap(c, 0x4000) == 0);
+    step = "a megabyte of code, in and out of being data";
+    c = mmap(0, 1 << 20, 3, 0x22, -1, 0);
+    c[0x3FFF0] = 0x52800540, c[0x3FFF1] = 0xd65f03c0;
+    CHECK(mprotect(c, 1 << 20, 5) == 0);
+    flush(c + 0x3FFF0);
+    CHECK(((int (*)(void))(c + 0x3FFF0))() == 42);
+    CHECK(mprotect(c + 0x8000, 0x10000, 3) == 0 && (c[0x8000] = 5) == 5 && mprotect(c + 0x8000, 0x10000, 5) == 0);
+    CHECK(((int (*)(void))(c + 0x3FFF0))() == 42 && c[0x8000] == 5 && munmap(c, 1 << 20) == 0);
     step = "writable and executable is refused";
     CHECK(mmap(0, 0x1000, 7, 0x22, -1, 0) == (void*)-1 && *__errno() == 13);
 
@@ -112,6 +134,36 @@ static void memory(void) {
     CHECK(mmap(p + 0x5000, 0x2000, 3, 0x32, -1, 0) == p + 0x5000);
     CHECK(p[0x5000] == 0 && p[0x6fff] == 0);
     CHECK(munmap(p, 1 << 20) == 0);
+}
+
+// Random calls on pieces of one region, against a copy of what each should hold.
+static void shuffle(void) {
+    enum { PIECES = 256, PIECE = 0x3000 };  // 3 MB, out of step with granules
+    static u8 want[PIECES], open[PIECES];
+    step = "shuffled mmap, mprotect, madvise, munmap";
+    u8* p = mmap(0, PIECES * PIECE, 0, 0x22, -1, 0);
+    u32 seed = 12345;
+    for (int i = 0; i < 1500; i++) {
+        seed = seed * 1103515245 + 12345;
+        int at = seed >> 16 & 255, n = 1 + (seed >> 24 & 31), op = seed >> 13 & 7, bad = 0;
+        if (at + n > PIECES) n = PIECES - at;
+        u8* a = p + at * PIECE;
+        if (op < 3) bad |= mprotect(a, n * PIECE, 3) != 0;
+        else if (op == 3) bad |= mprotect(a, n * PIECE, 0) != 0;
+        else if (op == 4) bad |= madvise(a, n * PIECE, 4) != 0;
+        else if (op == 5) bad |= munmap(a, n * PIECE) != 0 || mmap(a, n * PIECE, 0, 0x32, -1, 0) != a;
+        else if (op == 6) bad |= mmap(a, n * PIECE, 3, 0x32, -1, 0) != a;
+        for (int k = at; k < at + n; k++) {
+            if (op < 7) open[k] = op < 3 || op == 6 || (op == 4 && open[k]);
+            if (op >= 4 && op < 7) want[k] = 0;
+            if (!open[k]) continue;
+            bad |= p[k * PIECE] != want[k] || p[k * PIECE + PIECE - 1] != want[k] || p[k * PIECE + 0x1800];
+            p[k * PIECE] = p[k * PIECE + PIECE - 1] = want[k] = (u8)(i + k);
+        }
+        CHECK(!bad);
+        if (bad) break;
+    }
+    CHECK(munmap(p, PIECES * PIECE) == 0);
 }
 
 // Every register has to survive a page being backed underneath it.
@@ -307,6 +359,7 @@ __attribute__((visibility("default"))) int engine_test(int numbered) {
     dl_iterate_phdr(phdrs, &n);
     CHECK(n == 1);
     memory();
+    shuffle();
     registers();
     if (numbered == 2) exhaustion();
     syscalls(numbered);

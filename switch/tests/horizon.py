@@ -32,6 +32,7 @@ WAITERS = 0x40000000
 
 def err(d): return (d << 9) | 1
 BAD_SIZE, BAD_ADDR, BAD_STATE, BAD_PERM, BAD_REGION = err(101), err(102), err(106), err(108), err(110)
+NO_BLOCKS = err(103)
 BAD_HANDLE, TIMEOUT, NOT_FOUND, BAD_STATE2 = err(114), err(117), err(121), err(125)
 
 GPR = [UC_ARM64_REG_X0 + i for i in range(29)] + [UC_ARM64_REG_X29, UC_ARM64_REG_X30]
@@ -52,7 +53,7 @@ class Exit(Exception):
 
 
 class Machine:
-    def __init__(self, elf, root, heap_mb, x8, emulator=False):
+    def __init__(self, elf, root, heap_mb, x8, emulator=False, blocks=20000):
         self.uc = uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
         self.root, self.keep_x8, self.emulator = root, x8, emulator
         self.arena_size = (heap_mb << 20) + (64 << 20)
@@ -61,6 +62,9 @@ class Machine:
         self.top = 0
         self.heap_max = heap_mb << 20
         self.pages = {}  # va page -> [state, perm, host offset, locked]
+        # KMemoryBlock: a run of alike pages. An alias and its source each start
+        # one that never merges with what is before it (`heads`).
+        self.heads, self.blocks, self.blocks_most, self.blocks_max = set(), 1, 1, blocks
         self.threads, self.now, self.files = [], None, {}
         self.event = None
         self.in_exc = False
@@ -79,7 +83,25 @@ class Machine:
         assert self.top <= self.arena_size
         return at
 
-    def put(self, va, n, state, perm, off, locked=False):
+    def starts(self, a, b):
+        """How many blocks start at pages [a, b)."""
+        kind = lambda p: (p[0], p[1], p[3]) if p else None
+        n, before = 0, kind(self.pages.get(a - 1))
+        for q in range(a, b):
+            k = kind(self.pages.get(q))
+            n += k != before or q in self.heads
+            before = k
+        return n
+
+    def put(self, va, n, state, perm, off, locked=False, head=False):
+        p = va // PAGE
+        was = self.starts(p, p + n + 1)
+        self.put_pages(va, n, state, perm, off, locked)
+        (self.heads.add if head else self.heads.discard)(p) if head is not None else None
+        self.blocks += self.starts(p, p + n + 1) - was
+        self.blocks_most = max(self.blocks_most, self.blocks)
+
+    def put_pages(self, va, n, state, perm, off, locked):
         """n pages at va; `off` None keeps each page's backing."""
         run = None
         for i in range(n):
@@ -104,7 +126,11 @@ class Machine:
             i = j
 
     def drop(self, va, n):
-        for i in range(n): del self.pages[va // PAGE + i]
+        p = va // PAGE
+        was = self.starts(p, p + n + 1)
+        for i in range(n): del self.pages[p + i]
+        self.heads.discard(p)
+        self.blocks += self.starts(p, p + n + 1) - was
         self.uc.mem_unmap(va, n * PAGE)
 
     def run(self, va, size):
@@ -323,8 +349,9 @@ class Machine:
     def svc_02(self, va, size, perm, *_):
         if perm not in (0, R, R | W): return self.ret(BAD_PERM)
         ps = self.run(va, size)
-        if any(p is None or p[0] not in (CODEDATA, NORMAL, ALIAS_CODEDATA) or p[3] for p in ps) or len({p[0] for p in ps}) != 1: return self.ret(BAD_STATE)
-        self.put(va, size // PAGE, ps[0][0], perm, None)
+        if any(p is None or p[0] not in (CODEDATA, NORMAL, ALIAS_CODEDATA) or p[3] for p in ps) or len({(p[0], p[1]) for p in ps}) != 1: return self.ret(BAD_STATE)
+        if self.blocks + 2 > self.blocks_max: return self.ret(NO_BLOCKS)
+        self.put(va, size // PAGE, ps[0][0], perm, None, head=None)
         self.ret(0)
 
     def svc_03(self, va, size, mask, attr, *_):
@@ -369,10 +396,11 @@ class Machine:
         if h != 0xFFFF8001: return self.ret(BAD_HANDLE)
         if perm not in (0, R, R | W, R | X, X): return self.ret(BAD_PERM)
         ps = self.run(va, size)
-        if any(p is None or p[0] not in (CODE, ALIAS_CODE) for p in ps) or len({p[0] for p in ps}) != 1: return self.ret(BAD_STATE)
+        if any(p is None or p[0] not in (CODE, ALIAS_CODE) for p in ps) or len({(p[0], p[1]) for p in ps}) != 1: return self.ret(BAD_STATE)
+        if self.blocks + 2 > self.blocks_max: return self.ret(NO_BLOCKS)
         st = ps[0][0]
         if perm & W: st = {CODE: CODEDATA, ALIAS_CODE: ALIAS_CODEDATA}[st]
-        self.put(va, size // PAGE, st, perm, None)
+        self.put(va, size // PAGE, st, perm, None, head=None)
         self.ret(0)
 
     def svc_77(self, h, dst, src, size, *_):
@@ -383,8 +411,9 @@ class Machine:
         if any(self.run(dst, size)): return self.ret(BAD_STATE)
         ps = self.run(src, size)
         if any(p is None or p[0] != NORMAL or p[1] != R | W or p[3] for p in ps): return self.ret(BAD_STATE)
-        self.put(src, size // PAGE, NORMAL, 0, None, True)
-        self.put(dst, size // PAGE, ALIAS_CODE, 0, ps[0][2])
+        if self.blocks + 4 > self.blocks_max: return self.ret(NO_BLOCKS)
+        self.put(src, size // PAGE, NORMAL, 0, None, True, head=True)
+        self.put(dst, size // PAGE, ALIAS_CODE, 0, ps[0][2], head=True)
         self.ret(0)
 
     def svc_78(self, h, dst, src, size, *_):
@@ -392,12 +421,13 @@ class Machine:
         d, s = self.run(dst, size), self.run(src, size)
         if any(p is None or p[0] not in (ALIAS_CODE, ALIAS_CODEDATA) for p in d) or len({p[0] for p in d}) != 1: return self.ret(BAD_STATE)
         if any(p is None or not p[3] for p in s) or any(a[2] != b[2] for a, b in zip(d, s)): return self.ret(BAD_STATE)
+        if self.blocks + 4 > self.blocks_max: return self.ret(NO_BLOCKS)
         self.drop(dst, size // PAGE)
         self.put(src, size // PAGE, NORMAL, R | W, None)
         self.ret(0)
 
     # ---- threads and locks
-    def svc_07(self, *_): self.exit_code = 0
+    def svc_07(self, *_): self.exit_code = 98  # fatal_; a test that ends well uses SVC 0x7E
 
     def svc_08(self, _, entry, arg, sp, prio, core):
         t = self.thread(entry, arg, sp)
@@ -554,10 +584,11 @@ def main():
     ap.add_argument("--limit", type=int, default=60, help="seconds")
     ap.add_argument("--keep-x8", action="store_true", help="the kernel of switch/kernel/README.md")
     ap.add_argument("--emulator", action="store_true", help="Eden's kernel; for build.sh --emulator")
+    ap.add_argument("--blocks", type=int, default=20000, help="KMemoryBlocks the kernel has for the program")
     a = ap.parse_args()
-    m = Machine(a.elf, a.root, a.heap, a.keep_x8, a.emulator)
+    m = Machine(a.elf, a.root, a.heap, a.keep_x8, a.emulator, a.blocks)
     code = m.go(a.limit)
-    print("horizon: exit %d, %d exceptions, svcs %s" % (code, m.exceptions, " ".join("%x:%d" % x for x in sorted(m.counts.items()))))
+    print("horizon: exit %d, %d exceptions, %d memory blocks at most, svcs %s" % (code, m.exceptions, m.blocks_most, " ".join("%x:%d" % x for x in sorted(m.counts.items()))))
     sys.exit(code)
 
 

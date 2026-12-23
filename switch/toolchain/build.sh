@@ -166,7 +166,7 @@ check() {
     "$Z/zig" ld.lld -m aarch64linux -shared -soname libengine.so --hash-style=gnu --pack-dyn-relocs=$2 -z relro -z now --eh-frame-hdr \
       --unresolved-symbols=ignore-all "$W/obj/engine.o" -o "$R/switch/cordial/lib/libengine.so"
     echo $1 > "$R/switch/cordial/mode"
-    python "$T/horizon.py" "$W/test$EMU.elf" --root "$R" --limit ${EMU:+1}200 ${3:-} ${EMU:+--heap 48}
+    python "$T/horizon.py" "$W/test$EMU.elf" --root "$R" --limit ${EMU:+1}200 --blocks 600 ${3:-} ${EMU:+--heap 48}
   done
 }
 

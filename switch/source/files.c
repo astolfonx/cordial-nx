@@ -268,6 +268,9 @@ static int64_t open_special(const char* path, int flags) {
     else if (!strcmp(own, "cmdline")) text = strdup("com.roblox.client"), len = 18;
     else if (!strcmp(path, "/proc/cpuinfo")) text = cpuinfo(&len);
     else if (!strcmp(path, "/proc/meminfo")) text = meminfo(&len);
+    // What vmem.c does. The engine's mimalloc opens a gigabyte at once unless it
+    // reads 2, "never", which is so where memory is backed when it is mapped.
+    else if (!strcmp(path, "/proc/sys/vm/overcommit_memory")) text = strdup(EMULATOR ? "2\n" : "1\n"), len = 2;
     else if (!strncmp(path, "/sys/devices/system/cpu/", 24)) {
         const char* p = path + 24;
         if (!strcmp(p, "possible") || !strcmp(p, "present") || !strcmp(p, "online")) text = strdup("0-3\n");

@@ -16,6 +16,15 @@ static int64_t no_object(void) { return INVALID_OBJECT; }
 static void* no_buffer(void) { return NULL; }
 static int codec_delete(void* c) { return c ? INVALID_OBJECT : 0; }
 
+// Video frames come from a codec, so there is no reader for them, no image and
+// no buffer behind one.
+static int no_reader(int w, int h, int format, uint64_t usage, int most, void** out) {
+    logf_("no image reader for %dx%d", w, h);
+    if (out) *out = NULL;
+    return -10002;  // AMEDIA_ERROR_UNSUPPORTED
+}
+static void no_release(void* p) {}
+
 typedef struct Entry {
     struct Entry* next;
     enum { INT32, FLOAT, STRING, BUFFER } type;
@@ -98,6 +107,10 @@ KEY(WIDTH, "width");
 #define A(name, f) {name, (const void*)(f)}
 static const struct { const char* name; const void* p; } g_table[] = {
     A("AMediaCodec_createDecoderByType", no_codec), A("AMediaCodec_createEncoderByType", no_codec),
+    A("AMediaCodec_createCodecByName", no_codec), A("AImageReader_newWithUsage", no_reader),
+    A("AImageReader_getWindow", no_object), A("AImageReader_acquireNextImage", no_object),
+    A("AImageReader_delete", no_release), A("AImage_getTimestamp", no_object), A("AImage_getHardwareBuffer", no_object),
+    A("AImage_delete", no_release), A("AHardwareBuffer_acquire", no_release), A("AHardwareBuffer_release", no_release),
     A("AMediaCodec_configure", no_object), A("AMediaCodec_start", no_object), A("AMediaCodec_stop", no_object),
     A("AMediaCodec_flush", no_object), A("AMediaCodec_delete", codec_delete),
     A("AMediaCodec_dequeueInputBuffer", no_object), A("AMediaCodec_dequeueOutputBuffer", no_object),

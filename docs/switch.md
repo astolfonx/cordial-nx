@@ -132,9 +132,11 @@ An emulator starts Cordial directly: no homebrew menu, no game to hold R over. I
 needs its own build, because it gives the program no process handle and does not
 tell it about page faults, and the console build depends on both.
 
-> **It has never been run in an emulator.** It was written from reading the
-> source of [Eden](https://git.eden-emu.dev/eden-emu/eden) and passes the tests
-> under a model of that. **Expect Eden itself to close about a minute after you
+> **In Eden v0.2.1 it loads `libroblox.so`, starts its code, and then stopped for
+> want of memory** (seen on 2026-12-23, `photo/eden.png`). The cause, the kernel's
+> limit on separate mappings, is dealt with since; that build has only passed the
+> tests under a model of [Eden's](https://git.eden-emu.dev/eden-emu/eden) kernel.
+> Nothing past that point has been seen to work. **Expect Eden itself to close about a minute after you
 > join a game**: the engine makes a few system calls without libc, and Eden's
 > x86-64 CPU core aborts on the first. Cordial does not change the engine's code,
 > so only a change to Eden can cure that. Others descended from yuzu should
@@ -166,6 +168,9 @@ than when it touches it, so more is used, and `MADV_DONTNEED` clears memory
 without giving it back; datagrams go one at a time; peeking at a socket is
 refused.
 
+A log line `vmem: cannot back ...: 0xce01` means the kernel ran out of records of
+mappings, not that memory ran out.
+
 ## Known limits
 
 - **A joined game may end after about a minute** on a stock kernel. The engine
@@ -184,7 +189,7 @@ refused.
 | File in `switch/source/` | Part |
 |---|---|
 | `elf_load.c` | Loads the engine as process code memory, relocates it, answers its imports |
-| `vmem.c` | `mmap` and `mprotect` with real protection, in 64 KB granules backed on first touch |
+| `vmem.c` | `mmap` and `mprotect` with real protection, backed on first touch, up to 1 MB at a time |
 | `exception.c` | Page faults, the engine's raw system calls, crash reports |
 | `guest_thread.c`, `guest_syscall.c`, `guest_fd.c`, `sockets.c` | Android's threads, system calls, epoll and friends, sockets |
 | `files.c` | Android paths on the card, `/proc`, `/sys`, `/dev/urandom` |
