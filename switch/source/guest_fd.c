@@ -436,7 +436,8 @@ int64_t k_socketpair(int domain, int type, int protocol, int fd[2]) {
 int64_t k_read(int fd, void* p, size_t n) {
     if (!handle(fd)) return -LE_BADF;
     vmem_touch(p, n);
-    int64_t r = k_result(read(fd, p, n));
+    // Eden's bsd service answers every Read with 0, which is an end of file.
+    int64_t r = k_result(EMULATOR && fd_is_socket(fd) ? recv(fd, p, n, 0) : read(fd, p, n));
     fd_ready_again(fd, P_IN | (fd_is_virtual(fd) ? P_OUT : 0));
     return r;
 }
@@ -747,7 +748,7 @@ int64_t k_ioctl(int fd, uint64_t req, void* arg) {
     if (!handle(fd)) return -LE_BADF;
     if (req == 0x5421) return k_fcntl(fd, 4, *(int*)arg ? g_flags[fd] | LO_NONBLOCK : g_flags[fd] & ~LO_NONBLOCK);
     if (req == 0x541B) {  // FIONREAD
-        if (fd_is_socket(fd)) return k_result(ioctl(fd, FIONREAD, arg));
+        if (fd_is_socket(fd)) return EMULATOR ? -LE_NOTTY : k_result(ioctl(fd, FIONREAD, arg));  // Eden has no Ioctl
         mutexLock(&g_lock);
         Node* n = node_get(fd);
         int64_t r = n && n->kind == K_PIPE && n->rx ? 0 : -LE_NOTTY;

@@ -381,7 +381,7 @@ static bool link_image(Module* m, SymbolLookup lookup) {
 }
 
 static bool protect(Module* m) {
-    Handle self = envGetOwnProcessHandle();
+    Handle self = own_process();
     uint64_t run = m->base + m->lo;
     Result rc = svcMapProcessCodeMemory(self, run, (uint64_t)m->image, m->size);
     if (R_FAILED(rc)) {

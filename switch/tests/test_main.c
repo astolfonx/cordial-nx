@@ -59,6 +59,86 @@ void __appInit(void) {
 }
 void __appExit(void) {}
 
+#ifdef CORDIAL_EMULATOR
+// libnx's socket calls, replaced at link time (--wrap) by queues that behave as
+// Eden's do. There is no service in horizon.py to ask.
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <string.h>
+#include <sys/socket.h>
+static struct { char data[16]; size_t len; int port; } g_out[4], g_in[4];
+static int g_outs, g_ins, g_taken, g_room = 4, g_bad;
+static uint32_t g_ms;
+#define EXPECT(x) do { if (!(x)) { g_bad++; logf_("FAILED sockets: line %d: %s", __LINE__, #x); } } while (0)
+
+ssize_t __wrap_sendto(int fd, const void* p, size_t n, int flags, const struct sockaddr* a, socklen_t len) {
+    EXPECT(flags == 0);  // Eden ignores them
+    if (g_outs == g_room) return errno = EAGAIN, -1;
+    memcpy(g_out[g_outs].data, p, n);
+    g_out[g_outs].len = n;
+    g_out[g_outs++].port = a ? ntohs(((const struct sockaddr_in*)a)->sin_port) : 0;
+    return n;
+}
+ssize_t __wrap_recvfrom(int fd, void* p, size_t n, int flags, struct sockaddr* a, socklen_t* len) {
+    EXPECT(!(flags & ~MSG_DONTWAIT));
+    if (g_taken == g_ins) {
+        EXPECT(flags & MSG_DONTWAIT);  // or it would wait for ever
+        return errno = EAGAIN, -1;
+    }
+    if (n > g_in[g_taken].len) n = g_in[g_taken].len;
+    memcpy(p, g_in[g_taken].data, n);
+    *(struct sockaddr_in*)a = (struct sockaddr_in){.sin_len = 16, .sin_family = AF_INET, .sin_port = htons(g_in[g_taken++].port)};
+    *len = 16;
+    return n;
+}
+int __wrap_poll(struct pollfd* p, nfds_t n, int ms) { return g_outs < g_room; }
+int __wrap_setsockopt(int fd, int level, int opt, const void* v, socklen_t len) {
+    EXPECT(len == 4);
+    memcpy(&g_ms, v, 4);
+    return 0;
+}
+
+static int sockets(void) {
+    const uint8_t to[16] = {2, 0, 0x1F, 0x90, 127, 0, 0, 1};  // Linux's sockaddr_in, port 8080
+    LinuxIov three[3] = {{(void*)"ab", 2}, {NULL, 0}, {(void*)"cde", 3}}, one = {(void*)"xyz", 3};
+    LinuxMsg msg = {.name = (void*)to, .namelen = 16, .iov = three, .iovlen = 3};
+    EXPECT(k_sendmsg(3, &msg, 0x4000) == 5 && g_outs == 1);  // MSG_NOSIGNAL
+    EXPECT(g_out[0].len == 5 && !memcmp(g_out[0].data, "abcde", 5) && g_out[0].port == 8080);
+    LinuxMmsg many[4] = {{.hdr = msg}, {.hdr = {.iov = &one, .iovlen = 1}}, {.hdr = msg}, {.hdr = msg}};
+    g_room = 3;
+    EXPECT(k_sendmmsg(3, many, 4, 0) == 2 && many[0].len == 5 && many[1].len == 3 && g_out[2].port == 0);
+    EXPECT(k_sendto(3, "q", 1, 0x40, NULL, 0) == -11 && g_outs == 3);  // MSG_DONTWAIT
+
+    memcpy(g_in[0].data, "hello", 5), g_in[0].len = 5, g_in[0].port = 1;
+    memcpy(g_in[1].data, "hi", 2), g_in[1].len = 2, g_in[1].port = 2;
+    memcpy(g_in[2].data, "last", 4), g_in[2].len = 4, g_in[2].port = 3;
+    g_ins = 2;
+    char a[4][2] = {{0}}, b[4][8] = {{0}};
+    uint8_t from[4][16];
+    LinuxIov v[4][2];
+    LinuxMmsg in[4] = {{{0}}};
+    for (int i = 0; i < 4; i++) {
+        v[i][0] = (LinuxIov){a[i], 2}, v[i][1] = (LinuxIov){b[i], 8};
+        in[i].hdr = (LinuxMsg){.name = from[i], .namelen = 16, .iov = v[i], .iovlen = 2};
+    }
+    EXPECT(k_recvfrom(3, b[3], 8, 2, NULL, NULL) == -95 && !g_taken);  // MSG_PEEK
+    EXPECT(k_recvmmsg(3, in, 4, 0x10000, NULL) == 2 && in[0].len == 5 && in[1].len == 2);  // MSG_WAITFORONE
+    EXPECT(!memcmp(a[0], "he", 2) && !memcmp(b[0], "llo", 4) && !memcmp(a[1], "hi", 2) && !b[1][0]);
+    EXPECT(from[1][0] == 2 && from[1][1] == 0 && from[1][3] == 2 && in[1].hdr.namelen == 16);
+    EXPECT(k_recvmsg(3, &in[0].hdr, 0x40) == -11);
+    g_ins = 3;
+    EXPECT(k_recvmsg(3, &in[0].hdr, 0x40) == 4 && !memcmp(b[0], "st", 2));
+
+    struct timeval tv = {1, 500000};
+    EXPECT(k_setsockopt(3, 1, 20, &tv, sizeof tv) == 0 && g_ms == 1500);
+    int on = 1;
+    EXPECT(k_setsockopt(3, 1, 15, &on, 4) == -92);  // SO_REUSEPORT
+    logf_("sockets for an emulator: %d failed", g_bad);
+    return g_bad;
+}
+#endif
+
 static void* plain(const char* name) { return import_lookup(name); }
 
 int main(int argc, char** argv) {
@@ -73,7 +153,10 @@ int main(int argc, char** argv) {
     FILE* f = fopen(CORDIAL_DIR "/mode", "r");
     if (f) fgets(mode, sizeof mode, f), fclose(f);
     if (mode[0] == 'n') ((void (*)(void))module_symbol(e, "engine_null"))();
-    int bad = mode[0] == 'j' ? 0 : ((int (*)(int))module_symbol(e, "engine_test"))(mode[0] == 'x');
+    int bad = mode[0] == 'j' ? 0 : ((int (*)(int))module_symbol(e, "engine_test"))(mode[0] == 'x' ? 1 : EMULATOR ? 2 : 0);
+#ifdef CORDIAL_EMULATOR
+    bad += sockets();
+#endif
     if (mode[0] == 'j') {
         // Cordial's own Java side, and a native it calls back into the engine.
         extern int cordial_game_activity_lifecycle(long, const char*, char*, size_t);

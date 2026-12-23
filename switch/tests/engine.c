@@ -142,11 +142,29 @@ static long raw(long nr, long a, long b, long c) {
     __asm__ volatile("svc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x8) : "memory", "cc", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17");
     return x0;
 }
+// An emulator backs memory when it is mapped, so running out is an answer from
+// mmap or mprotect, not a crash later; and it must leave nothing behind.
+static void exhaustion(void) {
+    step = "more memory than there is";
+    CHECK(mmap(0, 256ul << 20, 3, 0x22, -1, 0) == (void*)-1 && *__errno() == 12);
+    u8* p = mmap(0, 256ul << 20, 0, 0x22, -1, 0);
+    CHECK(p != (u8*)-1);
+    CHECK(mprotect(p, 256ul << 20, 3) == -1 && *__errno() == 12);
+    CHECK(munmap(p, 256ul << 20) == 0);
+    p = mmap(0, 16ul << 20, 3, 0x22, -1, 0);
+    CHECK(p != (u8*)-1);
+    p[0] = 1, p[(16ul << 20) - 1] = 2;
+    CHECK(madvise(p, 16ul << 20, 4) == 0 && !p[0] && !p[(16ul << 20) - 1]);
+    p[1 << 20] = 3;  // still there after DONTNEED
+    CHECK(p[1 << 20] == 3 && munmap(p, 16ul << 20) == 0);
+}
+
 static void syscalls(int numbered) {
     step = "syscall()";
     long tid = syscall(178);
     CHECK(tid > 0);
     step = "svc #0";
+    if (numbered == 2) return;  // it ends an emulator
     if (!numbered) {
         CHECK(raw(178, 0, 0, 0) == -38);
         CHECK(raw(172, 0, 0, 0) == -38);
@@ -290,6 +308,7 @@ __attribute__((visibility("default"))) int engine_test(int numbered) {
     CHECK(n == 1);
     memory();
     registers();
+    if (numbered == 2) exhaustion();
     syscalls(numbered);
     threads();
     descriptors();

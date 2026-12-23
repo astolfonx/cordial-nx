@@ -9,6 +9,10 @@ There are no services: svcConnectToNamedPort fails. SVC 0x7E, which no kernel
 has, gives the test program files from --root.
 
     horizon.py test.elf --root DIR
+
+--emulator is Eden's kernel instead (core/hle/kernel, core/arm, core/loader/nro.cpp),
+where it differs: no homebrew environment, no exception ever delivered to the
+program, and an emulator that aborts on `svc #0`. Either ends the run here.
 """
 import argparse, ctypes, mmap, os, struct, sys, time
 import lief
@@ -48,9 +52,9 @@ class Exit(Exception):
 
 
 class Machine:
-    def __init__(self, elf, root, heap_mb, x8):
+    def __init__(self, elf, root, heap_mb, x8, emulator=False):
         self.uc = uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
-        self.root, self.keep_x8 = root, x8
+        self.root, self.keep_x8, self.emulator = root, x8, emulator
         self.arena_size = (heap_mb << 20) + (64 << 20)
         self.arena = mmap.mmap(-1, self.arena_size)
         self.host = ctypes.addressof(ctypes.c_char.from_buffer(self.arena))
@@ -127,6 +131,13 @@ class Machine:
         self.put(TLS_AT, 256, TLS, R | W, self.alloc(256 * PAGE))
         stack = self.alloc(0x100000)
         self.put(STACKS, 0x100, STACK, R | W, stack)
+        if self.emulator:
+            t = self.thread(IMAGE, 0, STACKS + 0x100000)
+            t.state = "ready"
+            self.uc.context_restore(t.ctx)
+            self.uc.reg_write(UC_ARM64_REG_X1, t.handle)
+            t.ctx = self.uc.context_save()
+            return
         # The homebrew ABI's environment block.
         env = [(1, 0, 0x100, 0), (6, 0, 2**64 - 1, 2**64 - 1), (10, 0, 0xFFFF8001, 0), (16, 0, 0x140000, 0x41544D4F53504852), (0, 0, 0, 0)]
         self.uc.mem_write(STACKS, b"".join(struct.pack("<IIQQ", *x) for x in env))
@@ -269,6 +280,10 @@ class Machine:
 
     def exception(self, kind, pc, esr, far):
         uc = self.uc
+        if self.emulator:
+            self.dump()
+            raise SystemExit("horizon: exception %#x at %s, far %#x: %s" % (kind, self.name(pc), far,
+                             "svc #0 aborts the emulator" if kind == 0x301 else "an emulator does not tell the program"))
         if self.in_exc:
             self.dump()
             raise SystemExit("horizon: exception %#x at %s, far %#x, inside an exception" % (kind, self.name(pc), far))
@@ -538,8 +553,9 @@ def main():
     ap.add_argument("--heap", type=int, default=256, help="MB")
     ap.add_argument("--limit", type=int, default=60, help="seconds")
     ap.add_argument("--keep-x8", action="store_true", help="the kernel of switch/kernel/README.md")
+    ap.add_argument("--emulator", action="store_true", help="Eden's kernel; for build.sh --emulator")
     a = ap.parse_args()
-    m = Machine(a.elf, a.root, a.heap, a.keep_x8)
+    m = Machine(a.elf, a.root, a.heap, a.keep_x8, a.emulator)
     code = m.go(a.limit)
     print("horizon: exit %d, %d exceptions, svcs %s" % (code, m.exceptions, " ".join("%x:%d" % x for x in sorted(m.counts.items()))))
     sys.exit(code)

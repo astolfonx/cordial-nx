@@ -10,6 +10,12 @@
 // in its address space and still pass to services (kernel state AliasCodeData,
 // Atmosphere's kern_k_memory_block.hpp); svcMapProcessMemory needs a source
 // the heap is not.
+//
+// An emulator does not deliver the abort: the read gives 0, the write is lost
+// and the program carries on wrong. So there (EMULATOR) a granule is backed as
+// soon as a page of it may be accessed. Address space alone still costs
+// nothing, but memory the engine opens and never touches does, and when the
+// heap runs out the engine is told ENOMEM.
 #include "cordial.h"
 #include <errno.h>
 #include <malloc.h>
@@ -54,7 +60,7 @@ static Region* g_regions;
 static uint64_t g_reserved, g_committed;
 static Handle g_self;
 
-void vmem_init(void) { g_self = envGetOwnProcessHandle(); }
+void vmem_init(void) { g_self = own_process(); }
 
 static uint8_t* granule_get(void) {
     for (Slab* s = g_slabs; s; s = s->next) {
@@ -103,6 +109,7 @@ static uint32_t hos_perm(int prot) {
 // accepts it and nothing makes it executable. So data goes back to code by
 // being unmapped and mapped again: same physical pages, same address. Another
 // thread that touches it in between faults, waits here for g_lock and retries.
+// (In an emulator that access is lost instead; no way round it is known.)
 static bool set_run(Region* r, uint64_t p0, uint64_t p1, int prot) {
     const uint64_t per = GRANULE / PAGE;
     uint64_t dst = r->base + p0 * PAGE, len = (p1 - p0) * PAGE;
@@ -133,6 +140,7 @@ static bool set_run(Region* r, uint64_t p0, uint64_t p1, int prot) {
 
 // Splits [p0, p1) into runs that share a granule, a state and a protection.
 // `prot` < 0 means each page's own.
+static bool commit(Region* r, uint64_t g);
 static bool apply(Region* r, uint64_t p0, uint64_t p1, int prot) {
     const uint64_t per = GRANULE / PAGE;
     bool ok = true;
@@ -144,6 +152,12 @@ static bool apply(Region* r, uint64_t p0, uint64_t p1, int prot) {
         int want = prot < 0 ? r->page[p0] & PG_PROT : prot;
         if (!r->backing[p0 / per]) {
             for (uint64_t p = p0; p < q; p++) r->page[p] = (uint8_t)((r->page[p] & ~PG_PROT) | want);
+            if (EMULATOR && want && (r->page[p0] & PG_MAPPED) && !commit(r, p0 / per)) {
+                logf_("vmem: no memory left to back %#llx, with %llu MB backed", (unsigned long long)(r->base + p0 * PAGE),
+                      (unsigned long long)(g_committed >> 20));
+                for (uint64_t p = p0; p < q; p++) r->page[p] &= (uint8_t)~PG_PROT;
+                return false;
+            }
         } else if (!set_run(r, p0, q, want)) {
             ok = false;
         }
@@ -239,13 +253,17 @@ static Region* reserve(uint64_t len) {
 }
 
 // Whole granules go back to the heap; the pages of a shared one are zeroed.
-static void discard(Region* r, uint64_t p0, uint64_t p1) {
+// `keep`: whatever may be accessed stays backed, for want of a fault to back
+// it again.
+static void discard(Region* r, uint64_t p0, uint64_t p1, bool keep) {
     const uint64_t per = GRANULE / PAGE;
     for (uint64_t g = p0 / per; g * per < p1; g++) {
         if (!r->backing[g]) continue;
         uint64_t a = g * per > p0 ? g * per : p0;
         uint64_t b = (g + 1) * per < p1 ? (g + 1) * per : p1;
-        if (b - a == per) decommit(r, g);
+        bool open = false;
+        for (uint64_t p = a; keep && p < b; p++) open |= (r->page[p] & PG_PROT) != 0;
+        if (b - a == per && !open) decommit(r, g);
         else
             for (uint64_t p = a; p < b;) {
                 uint64_t q = p + 1;
@@ -261,6 +279,7 @@ static void discard(Region* r, uint64_t p0, uint64_t p1) {
 }
 
 static void touch_locked(uint64_t a, uint64_t len) {
+    if (EMULATOR) return;  // backed since it was mapped
     uint64_t end = a + len;
     while (a < end) {
         Region* r = find(a);
@@ -300,7 +319,7 @@ int64_t vmem_mmap(uint64_t addr, uint64_t len, int prot, int flags, int fd, int6
                     goto done;
                 }
         }
-        discard(r, p0, p1);
+        discard(r, p0, p1, false);
     } else {
         r = reserve(len);
         if (!r) goto done;
@@ -316,10 +335,9 @@ int64_t vmem_mmap(uint64_t addr, uint64_t len, int prot, int flags, int fd, int6
         off_t was = lseek(fd, 0, SEEK_CUR);
         if (was < 0 || lseek(fd, off, SEEK_SET) < 0) {
             out = -L_EBADF;
-            if (r->live_pages == p1 - p0) destroy(r);
-            goto done;
+            goto failed;
         }
-        apply(r, p0, p1, P_READ | P_WRITE);
+        if (!apply(r, p0, p1, P_READ | P_WRITE)) goto failed;
         touch_locked(addr, len);
         for (uint64_t at = 0; at < len;) {
             ssize_t n = read(fd, (void*)(addr + at), len - at);
@@ -328,7 +346,14 @@ int64_t vmem_mmap(uint64_t addr, uint64_t len, int prot, int flags, int fd, int6
         }
         lseek(fd, was, SEEK_SET);
     }
-    out = apply(r, p0, p1, prot) ? (int64_t)addr : -L_ENOMEM;
+    if (apply(r, p0, p1, prot)) {
+        out = (int64_t)addr;
+        goto done;
+    }
+failed:
+    // Nothing may be left behind that the engine does not know of.
+    if (!(flags & (M_FIXED | M_FIXED_NOREPLACE))) destroy(r);
+    else apply(r, p0, p1, 0);
 done:
     rmutexUnlock(&g_lock);
     return out;
@@ -383,7 +408,7 @@ int64_t vmem_mprotect(uint64_t addr, uint64_t len, int prot) {
     Region* r = find(addr);
     if (r) {
         if (addr + len > r->base + r->size) out = -L_ENOMEM;
-        else if (!apply(r, (addr - r->base) / PAGE, (addr - r->base + len) / PAGE, prot)) out = -L_EACCES;
+        else if (!apply(r, (addr - r->base) / PAGE, (addr - r->base + len) / PAGE, prot)) out = EMULATOR ? -L_ENOMEM : -L_EACCES;
     } else if ((prot & P_EXEC) || module_at(addr)) {
         // The engine's own image: elf_load.c set it once, and code stays code.
         out = -L_EACCES;
@@ -402,7 +427,7 @@ int64_t vmem_madvise(uint64_t addr, uint64_t len, int advice) {
     if (r) {
         uint64_t end = addr + ALIGN_UP(len, PAGE);
         if (end > r->base + r->size) end = r->base + r->size;
-        discard(r, (addr - r->base) / PAGE, (end - r->base) / PAGE);
+        discard(r, (addr - r->base) / PAGE, (end - r->base) / PAGE, EMULATOR);
     }
     rmutexUnlock(&g_lock);
     return r ? 0 : -L_ENOMEM;

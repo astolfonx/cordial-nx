@@ -16,6 +16,22 @@ extern "C" {
 #define ALIGN_UP(x, a) (((uint64_t)(x) + (a) - 1) & ~((uint64_t)(a) - 1))
 #define ALIGN_DOWN(x, a) ((uint64_t)(x) & ~((uint64_t)(a) - 1))
 
+// Set by `build.sh --emulator`, for Eden and other descendants of yuzu. They
+// start an NRO themselves, so there is no homebrew loader, and they never run
+// the program's exception handler. See "Emulator" in docs/switch.md.
+#ifdef CORDIAL_EMULATOR
+enum { EMULATOR = 1 };
+#else
+enum { EMULATOR = 0 };
+#endif
+
+// The process, for the calls that map code. hbloader passes a handle; Eden
+// passes none, but takes the pseudo-handle, which a console does not.
+static inline Handle own_process(void) {
+    Handle h = envGetOwnProcessHandle();
+    return EMULATOR && h == INVALID_HANDLE ? CUR_PROCESS_HANDLE : h;
+}
+
 // ---- log.c
 void log_open(void);
 void log_close(void);

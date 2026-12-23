@@ -1,9 +1,19 @@
 #!/bin/bash
 # Builds cordial.nro without devkitPro: zig's clang, newlib, libnx, libc++ and
 # Mesa from source, then the port. Needs git, make, gcc and python3 with venv.
-#   switch/toolchain/build.sh [stage...]   stages: see the end; all by default
+#   switch/toolchain/build.sh [--emulator] [stage...]   stages: see the end; all by default
+#   --emulator   cordial-emulator.nro, for Eden, which starts it without hbmenu;
+#                the console's cordial.nro is left alone. See docs/switch.md.
 #   WORK=dir   where everything goes (default switch/build, about 1.2 GB)
 set -euo pipefail
+EMU= OUT=cordial STAGES=()
+for a; do
+  case $a in
+    --emulator) EMU=-emulator OUT=cordial-emulator;;
+    tools|newlib|runtime|mesa|port|check) STAGES+=("$a");;
+    *) echo "build.sh: what is \"$a\"? Use [--emulator] [tools|newlib|runtime|mesa|port|check]..." >&2; exit 2;;
+  esac
+done
 export HERE=$(cd "$(dirname "$0")" && pwd) W=${WORK:-$(cd "$(dirname "$0")/.." && pwd)/build}
 SW=$HERE/.. ROOT=$(cd "$HERE/../.." && pwd) J=$(nproc)
 mkdir -p "$W"/{wrap,lib,obj,pc,log}; W=$(cd "$W" && pwd); SW=$(cd "$SW" && pwd)
@@ -118,18 +128,18 @@ END
     ninja -C "$W/obj/mesa" install; } > "$W/log/mesa.log" 2>&1 || { grep -m5 "error:\|ERROR" "$W/log/mesa.log"; exit 1; }
 }
 port() {
-  local c="-O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DCORDIAL_MESA -I$SW/compat -I$W/mesa-out/include"
-  SRC=$SW/source; ls "$SRC"/*.c "$SRC"/*.s | FORCE=1 objects port -std=gnu17 -fno-builtin-memset $c
+  local c="-O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DCORDIAL_MESA ${EMU:+-DCORDIAL_EMULATOR} -I$SW/compat -I$W/mesa-out/include"
+  SRC=$SW/source; ls "$SRC"/*.c "$SRC"/*.s | FORCE=1 objects port$EMU -std=gnu17 -fno-builtin-memset $c
   local j="-I$SW/compat -std=c++17 -include exception -O2 -w -fexceptions -frtti -funwind-tables -D_GNU_SOURCE -DHAVE_LOGGER -DJNI_DEBUG -DEnableJNIVMGC -DJNIVM_FAKE_JNI_SYNTAX=0 -I$W/libjnivm/include -I$ROOT/native/jnivm_logger -I$ROOT/native"
   SRC=$W/libjnivm; find "$SRC/src" -name '*.cpp' | grep -v 'fake-jni\|baron\|/tests/\|/examples/' | objects jnivm $j
   SRC=$ROOT/native; { for f in accessibility android_classes audio_classes battery clipboard cookies deeplink game_activity init_params \
       jni_shim legacy_stdio local_storage opensles permissions_transport platform_classes quote_interface unanswered_classes; do echo "$SRC/$f.cpp"; done
     ls "$SRC"/jnivm_logger/*.cpp; } | FORCE=1 objects native $j
-  SRC=$SW/source; ls "$SRC"/*.cpp | FORCE=1 objects port $j -I"$SRC" "-DFLAG_NAMES_FILE='\"$ROOT/crates/cordial-runtime/src/native-flag-names.txt\"'"
-  link "$W/cordial.elf" "$W"/obj/port/*.o
+  SRC=$SW/source; ls "$SRC"/*.cpp | FORCE=1 objects port$EMU $j ${EMU:+-DCORDIAL_EMULATOR} -I"$SRC" "-DFLAG_NAMES_FILE='\"$ROOT/crates/cordial-runtime/src/native-flag-names.txt\"'"
+  link "$W/$OUT.elf" "$W/obj/port$EMU"/*.o
   nacptool --create Cordial cordial-nx "$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)" "$W/cordial.nacp"
-  elf2nro "$W/cordial.elf" "$W/cordial.nro" --nacp="$W/cordial.nacp"
-  ls -l "$W/cordial.nro"
+  elf2nro "$W/$OUT.elf" "$W/$OUT.nro" --nacp="$W/cordial.nacp"
+  ls -l "$W/$OUT.nro"
 }
 link() {  # out objects...
   local o=$1; shift
@@ -141,24 +151,29 @@ link() {  # out objects...
 check() {
   pip install -q unicorn capstone lief
   local T=$SW/tests R=$W/test-root m; mkdir -p "$R"/switch/cordial/{lib,data/files}
-  mcc -c "$T/test_main.c" -o "$W/obj/test_main.o" -std=gnu17 -O1
+  mcc -c "$T/test_main.c" -o "$W/obj/test_main$EMU.o" -std=gnu17 -O1 ${EMU:+-DCORDIAL_EMULATOR}
   mc++ -c "$T/throws.cpp" -o "$W/obj/throws.o" -D_GNU_SOURCE -std=c++17 -include exception -O1 -w -fexceptions
   rm -f "$R"/switch/cordial/data/secure/*; mkdir -p "$R/switch/cordial/data/secure"
-  link "$W/test.elf" "$W"/obj/{test_main,throws}.o $(ls "$W"/obj/port/*.o | grep -v '/main.c.o\|/start.cpp.o')
+  link "$W/test$EMU.elf" "$W"/obj/{test_main$EMU,throws}.o ${EMU:+--wrap=sendto --wrap=recvfrom --wrap=poll --wrap=setsockopt} \
+    $(ls "$W/obj/port$EMU"/*.o | grep -v '/main.c.o\|/start.cpp.o')
   "$Z/zig" clang --target=aarch64-linux-android29 -O1 -fPIC -fvisibility=hidden -fstack-protector-all -mno-outline-atomics -ffreestanding \
     -c "$T/engine.c" -o "$W/obj/engine.o"
-  for m in "- android" "- relr" "x android --keep-x8" "j0 android" "j1 android" "j2 android"; do
+  # Every mapping costs the model time, and the emulator build has many more.
+  local modes=("- android" "- relr" "x android --keep-x8" "j0 android" "j1 android" "j2 android")
+  [ -z "$EMU" ] || modes=("- android --emulator" "j0 android --emulator" "j1 android --emulator" "j2 android --emulator")
+  for m in "${modes[@]}"; do
     set -- $m; say "test: mode $1, $2 relocations ${3:-}"
     "$Z/zig" ld.lld -m aarch64linux -shared -soname libengine.so --hash-style=gnu --pack-dyn-relocs=$2 -z relro -z now --eh-frame-hdr \
       --unresolved-symbols=ignore-all "$W/obj/engine.o" -o "$R/switch/cordial/lib/libengine.so"
     echo $1 > "$R/switch/cordial/mode"
-    python "$T/horizon.py" "$W/test.elf" --root "$R" --limit 200 ${3:-}
+    python "$T/horizon.py" "$W/test$EMU.elf" --root "$R" --limit ${EMU:+1}200 ${3:-} ${EMU:+--heap 48}
   done
 }
 
 for t in gcc g++ cc as ld ar ranlib strip; do ln -sf "$HERE/wrap/tool" "$W/wrap/aarch64-none-elf-$t"; done
 ln -sf "$HERE/wrap/tool" "$W/wrap/mcc"; ln -sf "$HERE/wrap/tool" "$W/wrap/mc++"; ln -sf "$HERE/wrap/pkgconf" "$W/wrap/pkgconf"
-for s in ${@:-tools newlib runtime mesa port check}; do
+[ ${#STAGES[@]} != 0 ] || STAGES=(tools newlib runtime mesa port check)
+for s in "${STAGES[@]}"; do
   [ $s = tools ] || export Z=$("$W/venv/bin/python" -c 'import ziglang,os;print(os.path.dirname(ziglang.__file__))')
   say $s; $s
 done

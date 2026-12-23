@@ -126,6 +126,46 @@ out removes it.
 
 Choosing a text box opens the system keyboard.
 
+## Emulator
+
+An emulator starts Cordial directly: no homebrew menu, no game to hold R over. It
+needs its own build, because it gives the program no process handle and does not
+tell it about page faults, and the console build depends on both.
+
+> **It has never been run in an emulator.** It was written from reading the
+> source of [Eden](https://git.eden-emu.dev/eden-emu/eden) and passes the tests
+> under a model of that. **Expect Eden itself to close about a minute after you
+> join a game**: the engine makes a few system calls without libc, and Eden's
+> x86-64 CPU core aborts on the first. Cordial does not change the engine's code,
+> so only a change to Eden can cure that. Others descended from yuzu should
+> behave alike (INFERRED).
+
+1. Build it. `cordial.nro` for the console is a separate file and stays as it was:
+
+        switch/toolchain/build.sh --emulator
+
+   After a console build, `switch/toolchain/build.sh --emulator port` is enough.
+2. Get the APK as in step 3 above.
+3. Find Eden's data folder: `~/.local/share/eden` on Linux, `%APPDATA%\eden` on
+   Windows, or `user` next to the program if that exists. The `sdmc` folder in it
+   is the SD card.
+4. Fill that card. On Linux, straight into it:
+
+        switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/cordial-emulator.nro base.apk split_config.arm64_v8a.apk
+
+   From WSL, use `--sd card` as in step 4 above and copy `card/switch` into
+   `sdmc`. Either way the program ends up as `sdmc/switch/cordial/cordial.nro`.
+5. In Eden, open that `cordial.nro` as a file, or add `sdmc/switch/cordial` as a
+   game folder and start it from the list. Leave program arguments empty.
+
+The log is `sdmc/switch/cordial/cordial.log`. A crash leaves no report in it, as
+Eden does not hand one to the program; send Eden's own log as well.
+
+What differs from the console: memory is taken when the engine maps it rather
+than when it touches it, so more is used, and `MADV_DONTNEED` clears memory
+without giving it back; datagrams go one at a time; peeking at a socket is
+refused.
+
 ## Known limits
 
 - **A joined game may end after about a minute** on a stock kernel. The engine
@@ -156,6 +196,8 @@ Choosing a text box opens the system keyboard.
 Graphics are devkitPro's Mesa 20.1 (nouveau, OpenGL ES), linked in. The engine's
 code is not modified (ADR-001, ADR-003).
 
-`switch/toolchain/build.sh check` runs the tests. `switch/tests/engine.c` plays
+`switch/toolchain/build.sh check` runs the tests, and with `--emulator` those of
+the emulator build. `switch/tests/engine.c` plays
 the engine; `switch/tests/horizon.py` is the kernel, on Unicorn. The model was
-written from reading Atmosphere's source, so a wrong reading there would pass here.
+written from reading Atmosphere's source, and Eden's for `--emulator`, so a wrong
+reading there would pass here.

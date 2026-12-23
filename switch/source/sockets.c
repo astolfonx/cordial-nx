@@ -6,11 +6,22 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 
 enum { P_IN = 1, P_OUT = 4 };
+
+// The sockets of an emulator, from reading Eden's core/hle/service/sockets/
+// bsd.cpp and core/internal_network/network.cpp: SendMMsg and RecvMMsg do not
+// exist, MSG_DONTWAIT works for receiving alone, and every other flag is
+// ignored, so that a peek takes the data away. What it would get wrong is done
+// here, or refused.
+static int64_t emu_refuse(int flags) {
+    logf_("socket flags %#x are not implemented in an emulator", flags);
+    return -95;  // EOPNOTSUPP
+}
 
 static int64_t sa_in(const void* sa, uint32_t len, struct sockaddr_in* out) {
     uint16_t family;
@@ -72,6 +83,7 @@ int64_t k_connect(int fd, const void* sa, uint32_t len) {
     int64_t r = sa_in(sa, len, &a);
     if (r) return r;
     r = k_result(connect(fd, (struct sockaddr*)&a, sizeof a));
+    if (EMULATOR && r == -LE_AGAIN) r = -115;  // EINPROGRESS: what a Windows host's WSAEWOULDBLOCK meant
     fd_ready_again(fd, P_IN | P_OUT);
     return r;
 }
@@ -103,6 +115,24 @@ int64_t k_getpeername(int fd, void* sa, uint32_t* len) {
     return r;
 }
 
+static int64_t send_one(int fd, const void* p, size_t n, int flags, const struct sockaddr_in* a) {
+    if (EMULATOR) {
+        if (flags & ~(MSG_DONTWAIT | MSG_NOSIGNAL)) return emu_refuse(flags);
+        struct pollfd w = {.fd = fd, .events = POLLOUT};
+        if (flags & MSG_DONTWAIT && poll(&w, 1, 0) == 0) return -LE_AGAIN;
+        flags = 0;  // it never raises SIGPIPE
+    }
+    return k_result(sendto(fd, p, n, flags, (const struct sockaddr*)a, a ? sizeof *a : 0));
+}
+
+static int64_t recv_one(int fd, void* p, size_t n, int flags, struct sockaddr_in* a, socklen_t* alen) {
+    if (EMULATOR) {
+        if (flags & ~(MSG_DONTWAIT | MSG_NOSIGNAL)) return emu_refuse(flags);
+        flags &= MSG_DONTWAIT;
+    }
+    return k_result(recvfrom(fd, p, n, flags, (struct sockaddr*)a, alen));
+}
+
 int64_t k_sendto(int fd, const void* p, size_t n, int flags, const void* sa, uint32_t len) {
     if (fd_is_virtual(fd)) return sa ? -106 : k_write(fd, p, n);  // EISCONN
     struct sockaddr_in a;
@@ -111,7 +141,7 @@ int64_t k_sendto(int fd, const void* p, size_t n, int flags, const void* sa, uin
         if (r) return r;
     }
     vmem_touch(p, n);
-    int64_t r = k_result(sendto(fd, p, n, msg_flags(flags), sa ? (struct sockaddr*)&a : NULL, sa ? sizeof a : 0));
+    int64_t r = send_one(fd, p, n, msg_flags(flags), sa ? &a : NULL);
     if (r < (int64_t)n) fd_ready_again(fd, P_OUT);
     return r;
 }
@@ -121,7 +151,7 @@ int64_t k_recvfrom(int fd, void* p, size_t n, int flags, void* sa, uint32_t* len
     struct sockaddr_in a = {0};
     socklen_t alen = sizeof a;
     vmem_touch(p, n);
-    int64_t r = k_result(recvfrom(fd, p, n, msg_flags(flags), (struct sockaddr*)&a, &alen));
+    int64_t r = recv_one(fd, p, n, msg_flags(flags), &a, &alen);
     fd_ready_again(fd, P_IN);
     if (r >= 0 && sa && len) {
         if (alen) sa_out(&a, sa, len);
@@ -130,9 +160,52 @@ int64_t k_recvfrom(int fd, void* p, size_t n, int flags, void* sa, uint32_t* len
     return r;
 }
 
+// One message through one buffer.
+static int64_t message(int fd, struct mmsghdr* m, int flags, bool send) {
+    struct msghdr* h = &m->msg_hdr;
+    size_t len = 0, at = 0;
+    for (int i = 0; i < h->msg_iovlen; i++) len += h->msg_iov[i].iov_len;
+    uint8_t* b = malloc(len ? len : 1);
+    if (!b) return -LE_NOMEM;
+    int64_t r;
+    if (send) {
+        for (int i = 0; i < h->msg_iovlen; at += h->msg_iov[i++].iov_len)
+            if (h->msg_iov[i].iov_len) memcpy(b + at, h->msg_iov[i].iov_base, h->msg_iov[i].iov_len);
+        r = send_one(fd, b, len, flags, h->msg_name);
+    } else {
+        struct sockaddr_in a = {0};
+        socklen_t alen = sizeof a;
+        r = recv_one(fd, b, len, flags, &a, &alen);
+        for (int i = 0; i < h->msg_iovlen && r > (int64_t)at; at += h->msg_iov[i++].iov_len) {
+            size_t n = (size_t)r - at < h->msg_iov[i].iov_len ? (size_t)r - at : h->msg_iov[i].iov_len;
+            if (n) memcpy(h->msg_iov[i].iov_base, b + at, n);
+        }
+        if (r >= 0 && h->msg_name) memcpy(h->msg_name, &a, sizeof a);
+        h->msg_flags = 0;
+    }
+    free(b);
+    if (r >= 0) m->msg_len = (unsigned)r;
+    return r;
+}
+
+// sendmmsg and recvmmsg by hand, for an emulator. As in Linux, an error after
+// the first message is left for the next call to find, and the timeout is only
+// looked at between messages.
+static int64_t batch_by_hand(int fd, struct mmsghdr* v, unsigned n, int flags, const struct timespec* ts, bool send) {
+    uint64_t start = armTicksToNs(armGetSystemTick());
+    for (unsigned i = 0; i < n; i++) {
+        int f = flags & ~MSG_WAITFORONE;
+        if (i && flags & MSG_WAITFORONE) f |= MSG_DONTWAIT;
+        int64_t r = message(fd, &v[i], f, send);
+        if (r < 0) return i ? (int64_t)i : r;
+        if (ts && armTicksToNs(armGetSystemTick()) - start >= (uint64_t)ts->tv_sec * 1000000000ull + (uint64_t)ts->tv_nsec) return i + 1;
+    }
+    return n;
+}
+
 // The real sendmmsg and recvmmsg, so a batch stays one service call.
 static int64_t batch(int fd, LinuxMmsg* m, unsigned n, int flags, struct timespec* ts, bool send) {
-    if (n > 64) n = 64;
+    if (n > 32) n = 32;  // libnx refuses more
     struct mmsghdr* v = calloc(n, sizeof *v);
     struct sockaddr_in* a = calloc(n, sizeof *a);
     int64_t r = v && a ? 0 : -LE_NOMEM;
@@ -152,7 +225,8 @@ static int64_t batch(int fd, LinuxMmsg* m, unsigned n, int flags, struct timespe
         o->msg_iovlen = (int)h->iovlen;
         for (size_t k = 0; k < h->iovlen; k++) vmem_touch(h->iov[k].base, h->iov[k].len);
     }
-    if (!r && n) r = k_result(send ? sendmmsg(fd, v, n, msg_flags(flags)) : recvmmsg(fd, v, n, msg_flags(flags), ts));
+    if (!r && n && EMULATOR) r = batch_by_hand(fd, v, n, msg_flags(flags), ts, send);
+    else if (!r && n) r = k_result(send ? sendmmsg(fd, v, n, msg_flags(flags)) : recvmmsg(fd, v, n, msg_flags(flags), ts));
     fd_ready_again(fd, send ? P_OUT : P_IN);
     for (int64_t i = 0; i < r; i++) {
         m[i].len = (uint32_t)v[i].msg_len;
@@ -224,6 +298,18 @@ int64_t k_setsockopt(int fd, int level, int opt, const void* v, uint32_t len) {
         logf_("setsockopt(%d, %d) has no counterpart", level, opt);
         return -LE_NOPROTOOPT;
     }
+    if (EMULATOR && level == 1) {
+        // Eden says yes to an option it does not know, and takes a timeout as
+        // 32 bits of milliseconds.
+        if (opt == 20 || opt == 21) {
+            if (len < sizeof(struct timeval)) return -LE_INVAL;
+            const struct timeval* tv = v;
+            uint64_t ms = (uint64_t)tv->tv_sec * 1000 + (uint64_t)(tv->tv_usec + 999) / 1000;
+            uint32_t m = ms > INT32_MAX ? INT32_MAX : (uint32_t)ms;
+            return k_result(setsockopt(fd, bl, bo, &m, sizeof m));
+        }
+        if (opt != 2 && opt != 6 && opt != 7 && opt != 8 && opt != 9 && opt != 13) return -LE_NOPROTOOPT;
+    }
     return k_result(setsockopt(fd, bl, bo, v, len));
 }
 
@@ -235,6 +321,8 @@ int64_t k_getsockopt(int fd, int level, int opt, void* v, uint32_t* len) {
         logf_("getsockopt(%d, %d) has no counterpart", level, opt);
         return -LE_NOPROTOOPT;
     }
+    // Eden answers SO_ERROR; the rest it calls a success and leaves at 0.
+    if (EMULATOR && (level != 1 || opt != 4)) return -LE_NOPROTOOPT;
     socklen_t n = *len;
     int64_t r = k_result(getsockopt(fd, bl, bo, v, &n));
     if (r < 0) return r;

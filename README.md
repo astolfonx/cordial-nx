@@ -86,6 +86,22 @@ python3 switch/prepare.py --sd card --nro switch/build/cordial.nro roblox.xapk
 
 ---
 
+## Emulator (Eden)
+
+Eden cannot open the Homebrew Menu, so there is a separate build that it starts directly, without title takeover:
+
+```bash
+./switch/toolchain/build.sh --emulator
+python3 switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/cordial-emulator.nro roblox.xapk
+```
+
+Then open `sdmc/switch/cordial/cordial.nro` in Eden. On Windows the card is `%APPDATA%\eden\sdmc`; [docs/switch.md](docs/switch.md#emulator) has the steps.
+
+> [!WARNING]
+> This build has never been run in an emulator, only under a test model of Eden's kernel. Expect Eden to close about a minute after joining a game: it aborts on the raw `svc #0` calls described under Known Limitations.
+
+---
+
 ## Controls
 
 | Nintendo Switch | Roblox Action |

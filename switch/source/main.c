@@ -36,11 +36,13 @@ static void engine_main(void* arg) {
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
     logf_("%llu MB for the process", (unsigned long long)(total >> 20));
 
-    need(envGetOwnProcessHandle() != INVALID_HANDLE, "The loader gave no process handle. Use hbloader from Atmosphere.");
-    need(envIsSyscallHinted(0x73) && envIsSyscallHinted(0x77) && envIsSyscallHinted(0x78),
+    if (EMULATOR) logf_("built for an emulator: memory is backed when it is mapped");
+    need(own_process() != INVALID_HANDLE,
+         "The loader gave no process handle. Use hbloader from Atmosphere. For an emulator, build with --emulator.");
+    need(EMULATOR || (envIsSyscallHinted(0x73) && envIsSyscallHinted(0x77) && envIsSyscallHinted(0x78)),
          "The loader does not allow mapping code. Start the homebrew menu over a game, holding R.");
     // 72 MB of code, its data and the heap: an applet's share does not hold it.
-    need(total > 1024ull << 20, "Started as an applet, which has too little memory. Start the homebrew menu over a game, holding R.");
+    need(total > 1024ull << 20, EMULATOR ? "The emulator gives this program too little memory." : "Started as an applet, which has too little memory. Start the homebrew menu over a game, holding R.");
 
     vmem_init();
     fd_init();
