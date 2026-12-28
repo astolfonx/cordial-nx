@@ -379,12 +379,12 @@ def stage_port(env: dict[str, str], zig_dir: str, emulator: bool) -> None:
     nat_files = [nat_dir / f"{f}.cpp" for f in NATIVE_FILES] + list((nat_dir / "jnivm_logger").glob("*.cpp"))
     compile_batch(nat_files, nat_dir, OBJ_DIR / "native", j_flags, env, force=True)
 
-    port_env = env.copy()
-    port_env["MSYS2_ARG_CONV_EXCL"] = "-DFLAG_NAMES_FILE="
+    flag_hdr = OBJ_DIR / "flag_names_path.h"
+    flag_hdr.write_text(f'#define FLAG_NAMES_FILE "{posix(SW / "native-flag-names.txt")}"\n', encoding="utf-8")
     compile_batch(
         list(src_dir.glob("*.cpp")), src_dir, OBJ_DIR / f"port{emu_suf}",
-        j_flags + emu_def + [f"-I{posix(src_dir)}", f'-DFLAG_NAMES_FILE="{posix(SW / "native-flag-names.txt")}"'],
-        port_env, force=True,
+        j_flags + emu_def + [f"-I{posix(src_dir)}", "-include", posix(flag_hdr)],
+        env, force=True,
     )
 
     say(f"  [link] {out_name}.elf")
