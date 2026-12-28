@@ -160,10 +160,14 @@ def stage_tools(env: dict[str, str]) -> None:
         fetch(name, url, commit)
 
     jni_dst = WORK / "libjnivm"
-    if not jni_dst.exists():
+    if (jni_dst / "src").exists():
+        say("  [skip] libjnivm already present")
+    else:
         local_jni = ROOT / "third_party" / "libjnivm"
-        if (local_jni / "CMakeLists.txt").exists():
+        if (local_jni / "src").exists():
             say("  [copy] third_party/libjnivm -> switch/build/libjnivm")
+            if jni_dst.exists():
+                shutil.rmtree(jni_dst)
             shutil.copytree(local_jni, jni_dst, ignore=shutil.ignore_patterns(".git"))
         else:
             fetch("libjnivm", *LIBJNIVM_REPO)
