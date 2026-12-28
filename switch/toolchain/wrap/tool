@@ -5,7 +5,18 @@
 export ZIG_GLOBAL_CACHE_DIR=$W/zc ZIG_LOCAL_CACHE_DIR=$W/zc
 n=${TOOL_NAME:-$(basename "$0")}; n=${n#aarch64-none-elf-}
 case $n in
-  ar|ranlib) exec "$Z/zig" $n "$@";;
+  ar)
+    rsp=
+    for a in "$@"; do case $a in @*) rsp=${a#@};; esac; done
+    if [ -n "$rsp" ] && [ -f "$rsp" ]; then
+      op=$1; out=$2
+      rm -f "$out"
+      sed 's/^"//;s/"$//' "$rsp" | tr '\r' ' ' | xargs -n 60 "$Z/zig" ar "$op" "$out"
+      exit
+    fi
+    exec "$Z/zig" ar "$@"
+    ;;
+  ranlib) exec "$Z/zig" $n "$@";;
   ld) exec "$Z/zig" ld.lld "$@";;
   strip) exit 0;;
 esac
