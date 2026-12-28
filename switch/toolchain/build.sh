@@ -143,7 +143,7 @@ cpu_family = 'aarch64'
 cpu = 'cortex-a57'
 endian = 'little'
 END
-  { [ -e "$W/obj/mesa/build.ninja" ] || meson setup --buildtype=plain --optimization=2 -Dlmsensors=false --cross-file="$W/cross.txt" \
+  { [ -e "$W/obj/mesa/build.ninja" ] || MSYS2_ARG_CONV_EXCL="--prefix=" meson setup --buildtype=plain --optimization=2 -Dlmsensors=false --cross-file="$W/cross.txt" \
       --default-library=static -Db_ndebug=true --prefix="$W/mesa-out" --libdir=lib "$W/obj/mesa" "$W/mesa"
     ninja -C "$W/obj/mesa" install; } > "$W/log/mesa.log" 2>&1 || { grep -m5 "error:\|ERROR" "$W/log/mesa.log"; exit 1; }
 }
