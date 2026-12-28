@@ -107,7 +107,7 @@ runtime() {
   { echo '#include <stddef.h>'; echo '#include <stdint.h>'
     echo 'extern const uint8_t default_font_bin[], default_font_bin_end[]; extern const uint32_t default_font_bin_size;'; } > "$W/obj/default_font_bin.h"
   mkdir -p "$W/obj/libnx"; printf '.section .rodata\n.balign 8\n.global default_font_bin, default_font_bin_end, default_font_bin_size\ndefault_font_bin:\n.incbin "%s"\ndefault_font_bin_end:\n.balign 4\ndefault_font_bin_size: .word default_font_bin_end - default_font_bin\n' \
-    "$N/data/default_font.bin" > "$W/obj/font.s"
+    "$(native_path "$N/data/default_font.bin")" > "$W/obj/font.s"
   aarch64-none-elf-gcc -c "$W/obj/font.s" -o "$W/obj/libnx/font.o"
   SRC=$N/source; find "$N/source" -name '*.c' -o -name '*.s' |
     objects libnx -O2 -w -mtune=cortex-a57 -DLIBNX_NO_DEPRECATION -I"$N/include" -I"$N/include/switch" -I"$W/obj"
