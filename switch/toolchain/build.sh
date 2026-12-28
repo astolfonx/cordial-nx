@@ -169,14 +169,15 @@ END
     ninja -C "$W/obj/mesa" install; } > "$W/log/mesa.log" 2>&1 || { grep -m5 "error:\|ERROR" "$W/log/mesa.log"; exit 1; }
 }
 port() {
-  local c="-O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DCORDIAL_MESA ${EMU:+-DCORDIAL_EMULATOR} -I$SW/compat -I$W/mesa-out/include"
+  local NW=$(native_path "$W") NSW=$(native_path "$SW") NROOT=$(native_path "$ROOT")
+  local c="-O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DCORDIAL_MESA ${EMU:+-DCORDIAL_EMULATOR} -I$NSW/compat -I$NW/mesa-out/include"
   SRC=$SW/source; ls "$SRC"/*.c "$SRC"/*.s | FORCE=1 objects port$EMU -std=gnu17 -fno-builtin-memset $c
-  local j="-I$SW/compat -std=c++17 -include exception -O2 -w -fexceptions -frtti -funwind-tables -D_GNU_SOURCE -DHAVE_LOGGER -DJNI_DEBUG -DEnableJNIVMGC -DJNIVM_FAKE_JNI_SYNTAX=0 -I$W/libjnivm/include -I$ROOT/native/jnivm_logger -I$ROOT/native"
+  local j="-I$NSW/compat -std=c++17 -include exception -O2 -w -fexceptions -frtti -funwind-tables -D_GNU_SOURCE -DHAVE_LOGGER -DJNI_DEBUG -DEnableJNIVMGC -DJNIVM_FAKE_JNI_SYNTAX=0 -I$NW/libjnivm/include -I$NROOT/native/jnivm_logger -I$NROOT/native"
   SRC=$W/libjnivm; find "$SRC/src" -name '*.cpp' | grep -v 'fake-jni\|baron\|/tests/\|/examples/' | objects jnivm $j
   SRC=$ROOT/native; { for f in accessibility android_classes audio_classes battery clipboard cookies deeplink game_activity init_params \
       jni_shim legacy_stdio local_storage opensles permissions_transport platform_classes quote_interface unanswered_classes; do echo "$SRC/$f.cpp"; done
     ls "$SRC"/jnivm_logger/*.cpp; } | FORCE=1 objects native $j
-  SRC=$SW/source; ls "$SRC"/*.cpp | FORCE=1 objects port$EMU $j ${EMU:+-DCORDIAL_EMULATOR} -I"$SRC" "-DFLAG_NAMES_FILE='\"$ROOT/crates/cordial-runtime/src/native-flag-names.txt\"'"
+  SRC=$SW/source; ls "$SRC"/*.cpp | FORCE=1 objects port$EMU $j ${EMU:+-DCORDIAL_EMULATOR} -I"$NSW/source" "-DFLAG_NAMES_FILE='\"$NROOT/crates/cordial-runtime/src/native-flag-names.txt\"'"
   link "$W/$OUT.elf" "$W/obj/port$EMU"/*.o
   nacptool --create Cordial cordial-nx "$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)" "$W/cordial.nacp"
   elf2nro "$W/$OUT.elf" "$W/$OUT.nro" --nacp="$W/cordial.nacp"
