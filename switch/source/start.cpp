@@ -165,8 +165,11 @@ void configure(const std::string& version) {
     strings(SET "nativeSetRobloxChannel", SETTINGS, {"production"});
     set_directories();
     char agent[512] = "";
-    if (cordial_build_user_agent(agent, sizeof agent)) strings(GL "setWebviewUserAgent", GL_CLASS, {agent});
-
+    if (cordial_build_user_agent(agent, sizeof agent)) {
+        logf_("calling setWebviewUserAgent");
+        strings(GL "setWebviewUserAgent", GL_CLASS, {agent});
+    }
+    logf_("calling JNIAAssetManagerSetup_initNative");
     call("Java_com_roblox_client_JNIAAssetManagerSetup_initNative", cordial_asset_manager_init);
     call("Java_com_roblox_client_LocalStorageManager_initStorageManagerNativeV3",
          [](void* f, ERR) { return cordial_storage_init(f, FILES, CACHE, err, err_len); });

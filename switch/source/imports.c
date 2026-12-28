@@ -487,7 +487,7 @@ static int w_sigmask(int how, const uint64_t* set, uint64_t* old) { if (old) *ol
 static int w_sigemptyset(uint64_t* s) { return *s = 0, 0; }
 static int w_sigfillset(uint64_t* s) { return *s = ~0ull, 0; }
 static int w_sigaltstack(const void* a, void* b) { return (int)unsupported("sigaltstack", LE_NOSYS); }
-static int w_raise(int s) { fatal_("the engine raised signal %d from %p", s, __builtin_return_address(0)); }
+static int w_raise(int s) { fatal_("the engine raised signal %d on tid %d from %p", s, guest_tid(), __builtin_return_address(0)); }
 static void w_abort(void) { fatal_("the engine called abort(). Called from %p", __builtin_return_address(0)); }
 static void w_exit(int c) { fatal_("the engine called exit(%d)", c); }
 static void w_stack_chk_fail(void) { fatal_("the engine found its stack overwritten"); }
