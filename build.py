@@ -333,10 +333,13 @@ def stage_mesa(env: dict[str, str]) -> None:
         say("  [meson] configuring Mesa")
         menv = env.copy()
         menv["MSYS2_ARG_CONV_EXCL"] = "--prefix="
+        prefix = posix(WORK / "mesa-out")
+        if is_win() and len(prefix) >= 2 and prefix[1] == ":":
+            prefix = prefix[2:]
         run([
             "meson", "setup", "--buildtype=plain", "--optimization=2", "-Dlmsensors=false",
             f"--cross-file={posix(cross)}", "--default-library=static", "-Db_ndebug=true",
-            f"--prefix={posix(WORK / 'mesa-out')}", "--libdir=lib", str(mesa_obj), str(WORK / "mesa"),
+            f"--prefix={prefix}", "--libdir=lib", str(mesa_obj), str(WORK / "mesa"),
         ], env=menv, log_path=log)
     say("  [ninja] building & installing Mesa")
     run(["ninja", "-C", str(mesa_obj), "install"], env=env, log_path=log)
