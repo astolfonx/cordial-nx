@@ -228,7 +228,14 @@ static bool commit(Region* r, uint64_t g) {
         uint64_t dst = r->base + at * GRANULE;
         Result rc = svcMapProcessCodeMemory(g_self, dst, (uint64_t)src, n * GRANULE);
         if (R_FAILED(rc)) {
-            logf_("vmem: cannot back %#llx: %#x", (unsigned long long)dst, rc);
+            MemoryInfo dm = {0}, sm = {0};
+            u32 dp = 0, sp = 0;
+            svcQueryMemory(&dm, &dp, dst);
+            svcQueryMemory(&sm, &sp, (uint64_t)src);
+            logf_("vmem: cannot back %#llx+%#llx from %#llx: %#x (dst %#llx+%#llx t=%u p=%u, src %#llx+%#llx t=%u p=%u)",
+                  (unsigned long long)dst, (unsigned long long)(n * GRANULE), (unsigned long long)src, rc,
+                  (unsigned long long)dm.addr, (unsigned long long)dm.size, dm.type, dm.perm,
+                  (unsigned long long)sm.addr, (unsigned long long)sm.size, sm.type, sm.perm);
             granules_put(src, n);
             break;
         }

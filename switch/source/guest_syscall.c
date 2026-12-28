@@ -216,6 +216,11 @@ int64_t guest_syscall(uint64_t nr, const uint64_t a[6]) {
         return 8;
     }
     case 124: svcSleepThread(YieldType_WithCoreMigration); return 0;
+    case 135: {  // rt_sigprocmask: Horizon has no POSIX signals
+        uint64_t sz = a[3];
+        if (a[2] && sz) memset(P(2), 0, sz < 128 ? sz : 128);
+        return 0;
+    }
     case 160: return guest_uname(P(0));
     case 167: return guest_prctl(I(0), a[1]);
     case 172: return getpid();
