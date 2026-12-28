@@ -14,12 +14,15 @@ for a; do
     *) echo "build.sh: what is \"$a\"? Use [--emulator] [tools|newlib|runtime|mesa|port|check]..." >&2; exit 2;;
   esac
 done
+case $(uname -s) in MINGW*|MSYS*|CYGWIN*) IS_WIN=1;; *) IS_WIN=0;; esac
 export HERE=$(cd "$(dirname "$0")" && pwd) W=${WORK:-$(cd "$(dirname "$0")/.." && pwd)/build}
-SW=$HERE/.. ROOT=$(cd "$HERE/../.." && pwd) J=$(nproc)
+SW=$HERE/.. ROOT=$(cd "$HERE/../.." && pwd) J=$(nproc 2>/dev/null || echo 2)
 mkdir -p "$W"/{wrap,lib,obj,pc,log}; W=$(cd "$W" && pwd); SW=$(cd "$SW" && pwd)
-export PATH=$W/wrap:$W/venv/bin:$PATH
+if [ -d "$W/venv/Scripts" ]; then VENV_BIN=$W/venv/Scripts; else VENV_BIN=$W/venv/bin; fi
+export PATH=$W/wrap:$VENV_BIN:$PATH
 P=$W/sysroot/aarch64-none-elf N=$W/libnx/nx
 say() { printf '\n== %s\n' "$*"; }
+native_path() { if [ "$IS_WIN" = 1 ] && command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
 fetch() {  # dir url commit
   [ "$(git -C "$W/$1" rev-parse HEAD 2>/dev/null)" = "$3" ] && return
@@ -40,7 +43,20 @@ objects() {
 }
 
 tools() {
-  [ -x "$W/venv/bin/meson" ] || { python3 -m venv "$W/venv"; pip install -q ziglang==0.17.1 cmake ninja meson==1.5.2 mako packaging setuptools==80.9.0; }
+  if [ ! -x "$VENV_BIN/meson" ] && [ ! -x "$VENV_BIN/meson.exe" ]; then
+    python3 -m venv "$W/venv"
+    if [ -d "$W/venv/Scripts" ]; then VENV_BIN=$W/venv/Scripts; else VENV_BIN=$W/venv/bin; fi
+    export PATH=$W/wrap:$VENV_BIN:$PATH
+    if [ "$IS_WIN" = 1 ]; then
+      pip install -q cmake ninja meson==1.5.2 mako packaging setuptools==80.9.0
+    else
+      pip install -q ziglang==0.17.1 cmake ninja meson==1.5.2 mako packaging setuptools==80.9.0
+    fi
+  fi
+  if [ "$IS_WIN" = 1 ] && ! command -v zig >/dev/null; then
+    echo "build.sh: zig not found. In MSYS2 UCRT64 install it with: pacman -S --needed mingw-w64-ucrt-x86_64-zig" >&2
+    exit 1
+  fi
   fetch newlib https://github.com/devkitPro/newlib 57bd8e1ade3cf46d2e61a72516ac8bfaf8fdfd62
   fetch libnx https://github.com/switchbrew/libnx 846b36ed45ee65afaafc683edc77cb115b58c689
   fetch mesa https://github.com/devkitPro/mesa 05fc4b1d449b8fe12cf1a47b46c4a1c1f4e4e3a6
@@ -50,6 +66,10 @@ tools() {
   git -C "$ROOT" submodule update --init third_party/libjnivm
   # AOSP's flex, bison and m4 for x86-64 Linux, for machines without them.
   if ! command -v flex bison m4 >/dev/null || [ "$(command -v flex bison m4 | wc -l)" != 3 ]; then
+    if [ "$IS_WIN" = 1 ]; then
+      echo "build.sh: missing flex, bison or m4. In MSYS2 install them with: pacman -S --needed flex bison m4" >&2
+      exit 1
+    fi
     if [ ! -x "$W/aosp/linux-x86/bin/m4" ]; then
       rm -rf "$W/aosp"; git clone -q --depth 1 --filter=blob:none --no-checkout -b lineage-21.0 https://github.com/LineageOS/android_prebuilts_build-tools "$W/aosp"
       git -C "$W/aosp" sparse-checkout init --no-cone
@@ -170,10 +190,23 @@ check() {
   done
 }
 
-for t in gcc g++ cc as ld ar ranlib strip; do ln -sf "$HERE/wrap/tool" "$W/wrap/aarch64-none-elf-$t"; done
-ln -sf "$HERE/wrap/tool" "$W/wrap/mcc"; ln -sf "$HERE/wrap/tool" "$W/wrap/mc++"; ln -sf "$HERE/wrap/pkgconf" "$W/wrap/pkgconf"
+make_shim() {
+  local name=$1 target=$2
+  printf '#!/bin/sh\nTOOL_NAME=%s exec "%s" "$@"\n' "$name" "$target" > "$W/wrap/$name"
+  chmod +x "$W/wrap/$name"
+}
+for t in gcc g++ cc as ld ar ranlib strip; do make_shim "aarch64-none-elf-$t" "$HERE/wrap/tool"; done
+make_shim mcc "$HERE/wrap/tool"; make_shim mc++ "$HERE/wrap/tool"
+printf '#!/bin/sh\nexec python3 "%s" "$@"\n' "$HERE/wrap/pkgconf" > "$W/wrap/pkgconf"
+chmod +x "$W/wrap/pkgconf"
 [ ${#STAGES[@]} != 0 ] || STAGES=(tools newlib runtime mesa port check)
 for s in "${STAGES[@]}"; do
-  [ $s = tools ] || export Z=$("$W/venv/bin/python" -c 'import ziglang,os;print(os.path.dirname(ziglang.__file__))')
+  if [ $s != tools ]; then
+    if [ "$IS_WIN" = 1 ] && command -v zig >/dev/null; then
+      export Z=$(native_path "$(dirname "$(command -v zig)")")
+    else
+      export Z=$(native_path "$("$VENV_BIN/python" -c 'import ziglang,os;print(os.path.dirname(ziglang.__file__))')")
+    fi
+  fi
   say $s; $s
 done

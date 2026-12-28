@@ -3,7 +3,7 @@
 # clang and lld. build.sh links aarch64-none-elf-{gcc,g++,cc,as,ld,ar,ranlib},
 # mcc and mc++ here. W is the work directory, Z zig's.
 export ZIG_GLOBAL_CACHE_DIR=$W/zc ZIG_LOCAL_CACHE_DIR=$W/zc
-n=$(basename "$0"); n=${n#aarch64-none-elf-}
+n=${TOOL_NAME:-$(basename "$0")}; n=${n#aarch64-none-elf-}
 case $n in
   ar|ranlib) exec "$Z/zig" $n "$@";;
   ld) exec "$Z/zig" ld.lld "$@";;
