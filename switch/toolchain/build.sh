@@ -48,7 +48,7 @@ tools() {
     if [ -d "$W/venv/Scripts" ]; then VENV_BIN=$W/venv/Scripts; else VENV_BIN=$W/venv/bin; fi
     export PATH=$W/wrap:$VENV_BIN:$PATH
     if [ "$IS_WIN" = 1 ]; then
-      pip install -q cmake ninja meson==1.5.2 mako packaging setuptools==80.9.0
+      pip install -q meson==1.5.2 mako packaging setuptools==80.9.0
     else
       pip install -q ziglang==0.17.1 cmake ninja meson==1.5.2 mako packaging setuptools==80.9.0
     fi
