@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-#define CORDIAL_DIR "sdmc:/switch/cordial"
+#define CORDIAL_DIR "sdmc:/switch/witchbrew"
 #define PAGE 0x1000ull
 #define ALIGN_UP(x, a) (((uint64_t)(x) + (a) - 1) & ~((uint64_t)(a) - 1))
 #define ALIGN_DOWN(x, a) ((uint64_t)(x) & ~((uint64_t)(a) - 1))

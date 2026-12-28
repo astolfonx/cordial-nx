@@ -3,7 +3,7 @@
 <!-- description: The homebrew port of Cordial for a modded Nintendo Switch: what it needs, how to build and install it, and what has and has not been run. -->
 <!-- icon: gamepad -->
 
-`switch/` builds `cordial.nro`, a homebrew program that loads the arm64 Android
+`switch/` builds `witchbrew.nro`, a homebrew program that loads the arm64 Android
 engine on Horizon, the Switch's own system, without Linux or Android.
 
 > **It has never been run on a Switch, and never with Roblox's engine.** It
@@ -37,13 +37,13 @@ Work in the Linux home folder, not under `/mnt/c`, and in a path without spaces.
 
     sudo apt update
     sudo apt install git build-essential python3 python3-venv zstd
-    git clone https://github.com/astolfonx/cordial-nx
-    cd cordial-nx
+    git clone https://github.com/astolfonx/witchbrew
+    cd witchbrew
     switch/toolchain/build.sh
 
 This downloads and compiles the C library, libnx and Mesa as well, which took
 10 minutes on two cores. It ends with tests; the result is
-`switch/build/cordial.nro`. After a failure run it again: it goes on from where
+`switch/build/witchbrew.nro`. After a failure run it again: it goes on from where
 it was.
 
 ## 3. Get Roblox's APK
@@ -63,19 +63,19 @@ it, so take it from somewhere you trust.
 
 ## 4. Fill the SD card
 
-Put the APKs in `cordial-nx`. In WSL, `explorer.exe .` opens that folder in
+Put the APKs in `witchbrew`. In WSL, `explorer.exe .` opens that folder in
 Windows. Then:
 
     mkdir -p card
-    switch/prepare.py --sd card --nro switch/build/cordial.nro base.apk split_config.arm64_v8a.apk
+    switch/prepare.py --sd card --nro switch/build/witchbrew.nro base.apk split_config.arm64_v8a.apk
 
-It ends with `ready: card/switch/cordial`. Copy the `switch` folder from `card`
+It ends with `ready: card/switch/witchbrew`. Copy the `switch` folder from `card`
 to the root of the SD card, merging it with the one there. If the card is mounted
 in Linux, name it after `--sd` instead and skip the copying.
 
 The card should then hold:
 
-    switch/cordial/cordial.nro
+    switch/cordial/witchbrew.nro
     switch/cordial/client-settings.json
     switch/cordial/engine-version
     switch/cordial/lib/libroblox.so
@@ -97,14 +97,14 @@ file with `--settings FILE`.
 
     git pull
     switch/toolchain/build.sh port
-    switch/prepare.py --sd card --settings-only --nro switch/build/cordial.nro
+    switch/prepare.py --sd card --settings-only --nro switch/build/witchbrew.nro
 
 Copy the folder to the card again. The last command also refreshes the settings,
 which Roblox changes often. For a new Roblox version, repeat steps 3 and 4.
 
 ## When it stops
 
-Everything is in `switch/cordial/cordial.log` on the card, begun afresh at each
+Everything is in `switch/cordial/witchbrew.log` on the card, begun afresh at each
 start: copy it before trying again, and attach it to a report. A
 crash is reported there with its registers and a backtrace as offsets into
 `libroblox.so`. Check a log before sharing it: Cordial writes no cookie or name
@@ -142,7 +142,7 @@ tell it about page faults, and the console build depends on both.
 > so only a change to Eden can cure that. Others descended from yuzu should
 > behave alike (INFERRED).
 
-1. Build it. `cordial.nro` for the console is a separate file and stays as it was:
+1. Build it. `witchbrew.nro` for the console is a separate file and stays as it was:
 
         switch/toolchain/build.sh --emulator
 
@@ -153,14 +153,14 @@ tell it about page faults, and the console build depends on both.
    is the SD card.
 4. Fill that card. On Linux, straight into it:
 
-        switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/cordial-emulator.nro base.apk split_config.arm64_v8a.apk
+        switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/witchbrew-emulator.nro base.apk split_config.arm64_v8a.apk
 
    From WSL, use `--sd card` as in step 4 above and copy `card/switch` into
-   `sdmc`. Either way the program ends up as `sdmc/switch/cordial/cordial.nro`.
-5. In Eden, open that `cordial.nro` as a file, or add `sdmc/switch/cordial` as a
+   `sdmc`. Either way the program ends up as `sdmc/switch/witchbrew/witchbrew.nro`.
+5. In Eden, open that `witchbrew.nro` as a file, or add `sdmc/switch/witchbrew` as a
    game folder and start it from the list. Leave program arguments empty.
 
-The log is `sdmc/switch/cordial/cordial.log`. A crash leaves no report in it, as
+The log is `sdmc/switch/witchbrew/witchbrew.log`. A crash leaves no report in it, as
 Eden does not hand one to the program; send Eden's own log as well.
 
 What differs from the console: memory is taken when the engine maps it rather

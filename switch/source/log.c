@@ -18,7 +18,7 @@ __attribute__((weak)) void screen_dialog(const char* text) {}
 void log_open(void) {
     mkdir("sdmc:/switch", 0777);
     mkdir(CORDIAL_DIR, 0777);
-    g_file = fopen(CORDIAL_DIR "/cordial.log", "w");
+    g_file = fopen(CORDIAL_DIR "/witchbrew.log", "w");
     screen_init();
     g_console = true;
 }

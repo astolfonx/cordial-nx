@@ -1,4 +1,4 @@
-# Cordial-NX
+# Witchbrew
 
 > **Владелец Cordial —** [@LimesKey](https://github.com/LimesKey).
 
@@ -6,7 +6,7 @@
   <img src="https://raw.githubusercontent.com/luohoa97/cordial/main/packaging/banner.svg" alt="Cordial" width="460">
 </p>
 
-**Cordial-NX** — это нативный слой совместимости homebrew и порт среды выполнения Cordial для Nintendo Switch (Horizon OS). Он загружает и запускает официальный Android-клиент Roblox для arm64-v8a напрямую на Horizon OS — без Linux, Android или Waydroid — используя собственный загрузчик ELF64, ленивое управление виртуальной памятью, трансляцию Bionic/NDK и аппаратно-ускоренный Mesa 20.1 (nouveau).
+**Witchbrew** — это нативный слой совместимости homebrew и порт среды выполнения Cordial для Nintendo Switch (Horizon OS). Он загружает и запускает официальный Android-клиент Roblox для arm64-v8a напрямую на Horizon OS — без Linux, Android или Waydroid — используя собственный загрузчик ELF64, ленивое управление виртуальной памятью, трансляцию Bionic/NDK и аппаратно-ускоренный Mesa 20.1 (nouveau).
 
 > [!WARNING]
 > **Экспериментальное ПО:** Этот порт находится в активной разработке. Не используйте свой основной аккаунт Roblox и всегда запускайте на emuMMC с настроенными DNS MITM / Exosphere.
@@ -51,23 +51,23 @@ pip install zstandard
 ### 2. Клонируйте репозиторий и запустите скрипт сборки
 
 ```bash
-git clone https://github.com/astolfonx/cordial-nx
-cd cordial-nx
+git clone https://github.com/astolfonx/witchbrew
+cd witchbrew
 ./switch/toolchain/build.sh
 ```
 
-Первая сборка компилирует весь кросс-инструментарий, libnx, libc++ и Mesa 20.1 (~10 минут на 4 ядрах), запускает набор тестов ядра Unicorn и создаёт `switch/build/cordial.nro`.
+Первая сборка компилирует весь кросс-инструментарий, libnx, libc++ и Mesa 20.1 (~10 минут на 4 ядрах), запускает набор тестов ядра Unicorn и создаёт `switch/build/witchbrew.nro`.
 
 ---
 
 ## Подготовка SD-карты
 
-1. Поместите ваш Roblox `base.apk` + `split_config.arm64_v8a.apk` (или единый `roblox.xapk`) в каталог `cordial-nx`.
+1. Поместите ваш Roblox `base.apk` + `split_config.arm64_v8a.apk` (или единый `roblox.xapk`) в каталог `witchbrew`.
 2. Запустите скрипт подготовки:
 
 ```bash
 mkdir -p card
-python3 switch/prepare.py --sd card --nro switch/build/cordial.nro roblox.xapk
+python3 switch/prepare.py --sd card --nro switch/build/witchbrew.nro roblox.xapk
 ```
 
 *(Если вы используете split APK вместо `.xapk`, передайте `base.apk split_config.arm64_v8a.apk` в конце).*
@@ -91,10 +91,10 @@ python3 switch/prepare.py --sd card --nro switch/build/cordial.nro roblox.xapk
 
 ```bash
 ./switch/toolchain/build.sh --emulator
-python3 switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/cordial-emulator.nro roblox.xapk
+python3 switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/witchbrew-emulator.nro roblox.xapk
 ```
 
-Затем откройте в Eden файл `sdmc/switch/cordial/cordial.nro`. В Windows карта лежит в `%APPDATA%\eden\sdmc`; все шаги — в [docs/switch.md](docs/switch.md#emulator) (на английском).
+Затем откройте в Eden файл `sdmc/switch/witchbrew/witchbrew.nro`. В Windows карта лежит в `%APPDATA%\eden\sdmc`; все шаги — в [docs/switch.md](docs/switch.md#emulator) (на английском).
 
 > [!WARNING]
 > В Eden v0.2.1 она загрузила `libroblox.so` и остановилась на лимите памяти. На тестовой модели ядра Eden это исправлено, но в самом Eden ещё не проверено. Скорее всего, Eden закроется примерно через минуту после входа в игру: он аварийно завершается на сырых вызовах `svc #0`, описанных в разделе об ограничениях.
@@ -136,7 +136,7 @@ python3 switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/cordi
 
 - **Поведение стокового ядра при `svc #0`:** Roblox иногда выполняет сырые инструкции `svc #0` напрямую. Стоковая Atmosphère очищает регистр x8 при неизвестных SVC, что может вызывать разрывы соединения примерно через ~1 минуту в игре. Для продвинутых пользователей, собирающих собственные бинарники Mesosphere, предоставляется экспериментальный патч ядра (`switch/kernel/keep-x8.patch`).
 - **Нет медиакодеков и WebView:** Воспроизведение видео (`AMediaCodec`), голосовой чат и встроенные веб-представления (например, интерактивные капчи при входе) не поддерживаются.
-- **Логи и безопасность:** Каждый запуск записывает свежий диагностический лог в `sdmc:/switch/cordial/cordial.log`. Никогда не делитесь папкой `sdmc:/switch/cordial/data/secure/` — в ней хранятся ваши сессионные cookie в открытом виде.
+- **Логи и безопасность:** Каждый запуск записывает свежий диагностический лог в `sdmc:/switch/witchbrew/witchbrew.log`. Никогда не делитесь папкой `sdmc:/switch/witchbrew/data/secure/` — в ней хранятся ваши сессионные cookie в открытом виде.
 
 ---
 

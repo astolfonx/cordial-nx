@@ -9,7 +9,7 @@ void screen_hold(void) {
     PadState pad;
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
-    puts("\nPress + to leave. The log is sdmc:/switch/cordial/cordial.log");
+    puts("\nPress + to leave. The log is sdmc:/switch/witchbrew/witchbrew.log");
     while (appletMainLoop()) {
         padUpdate(&pad);
         if (padGetButtonsDown(&pad) & HidNpadButton_Plus) break;
@@ -20,7 +20,7 @@ void screen_hold(void) {
 void screen_exit(void) { consoleExit(NULL); }
 void screen_dialog(const char* text) {
     ErrorApplicationConfig c;
-    if (R_SUCCEEDED(errorApplicationCreate(&c, "Cordial stopped. The log is sdmc:/switch/cordial/cordial.log", text))) errorApplicationShow(&c);
+    if (R_SUCCEEDED(errorApplicationCreate(&c, "Witchbrew stopped. The log is sdmc:/switch/witchbrew/witchbrew.log", text))) errorApplicationShow(&c);
 }
 
 static void need(bool ok, const char* what) {
@@ -30,7 +30,7 @@ static void need(bool ok, const char* what) {
 // The engine's main thread: Android gives it 8 MB of stack, the loader 1 MB.
 static void engine_main(void* arg) {
     log_open();
-    logf_("Cordial for Horizon %u.%u.%u%s", HOSVER_MAJOR(hosversionGet()), HOSVER_MINOR(hosversionGet()),
+    logf_("Witchbrew for Horizon %u.%u.%u%s", HOSVER_MAJOR(hosversionGet()), HOSVER_MINOR(hosversionGet()),
           HOSVER_MICRO(hosversionGet()), hosversionIsAtmosphere() ? ", Atmosphere" : "");
     u64 total = 0;
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);

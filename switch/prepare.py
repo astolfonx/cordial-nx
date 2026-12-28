@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Put your own Roblox APK on the SD card in the layout cordial.nro reads.
+"""Put your own Roblox APK on the SD card in the layout witchbrew.nro reads.
 
     switch/prepare.py --sd /media/me/SWITCH base.apk split_config.arm64_v8a.apk
-    switch/prepare.py --sd /media/me/SWITCH roblox.xapk --nro switch/build/cordial.nro
+    switch/prepare.py --sd /media/me/SWITCH roblox.xapk --nro switch/build/witchbrew.nro
 
-Nothing in this repository or in cordial.nro contains any part of Roblox, and
+Nothing in this repository or in witchbrew.nro contains any part of Roblox, and
 this script downloads no part of the client: only the public settings document,
 which the engine will not start without. See docs/switch.md.
 """
@@ -97,7 +97,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("apk", nargs="*", help="the APK with its splits, or one .xapk/.apkm/.apks")
     p.add_argument("--sd", required=True, help="the root of the SD card, or any folder to copy there later")
-    p.add_argument("--nro", help="also copy this cordial.nro to the card")
+    p.add_argument("--nro", help="also copy this witchbrew.nro to the card")
     p.add_argument("--settings", help="a settings document already downloaded, .json or .zst")
     p.add_argument("--settings-only", action="store_true", help="only refresh the settings")
     p.add_argument("--engine-version", help="when the script cannot tell")
@@ -151,8 +151,8 @@ def main():
     print(f"settings: {flags} flags")
     if a.nro:
         with open(a.nro, "rb") as f:
-            write(os.path.join(root, "cordial.nro"), f)
-        print("cordial.nro copied")
+            write(os.path.join(root, "witchbrew.nro"), f)
+        print("witchbrew.nro copied")
     print(f"ready: {root}")
 
 

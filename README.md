@@ -5,9 +5,9 @@
 </p>
 
 
-# Cordial-NX
+# Witchbrew
 
-**Cordial-NX** is a native homebrew compatibility layer and runtime port of Cordial for the Nintendo Switch (Horizon OS). It loads and runs the official arm64-v8a Android Roblox client directly on Horizon OS — without Linux, Android, or Waydroid — using a custom ELF64 loader, lazy virtual memory management, Bionic/NDK translation, and hardware-accelerated Mesa 20.1 (nouveau).
+**Witchbrew** is a native homebrew compatibility layer and runtime port of Cordial for the Nintendo Switch (Horizon OS). It loads and runs the official arm64-v8a Android Roblox client directly on Horizon OS — without Linux, Android, or Waydroid — using a custom ELF64 loader, lazy virtual memory management, Bionic/NDK translation, and hardware-accelerated Mesa 20.1 (nouveau).
 
 > [!WARNING]
 > **Experimental Software:** This port is under active development. Do not use your primary Roblox account, and always run on emuMMC with DNS MITM / Exosphere configured.
@@ -52,23 +52,23 @@ pip install zstandard
 ### 2. Clone the repository and run the build script
 
 ```bash
-git clone https://github.com/astolfonx/cordial-nx
-cd cordial-nx
+git clone https://github.com/astolfonx/witchbrew
+cd witchbrew
 ./switch/toolchain/build.sh
 ```
 
-The first build compiles the entire cross-toolchain, libnx, libc++, and Mesa 20.1 (~10 minutes on 4 cores), runs the Unicorn kernel test suite, and outputs `switch/build/cordial.nro`.
+The first build compiles the entire cross-toolchain, libnx, libc++, and Mesa 20.1 (~10 minutes on 4 cores), runs the Unicorn kernel test suite, and outputs `switch/build/witchbrew.nro`.
 
 ---
 
 ## Preparing the SD Card
 
-1. Place your Roblox `base.apk` + `split_config.arm64_v8a.apk` (or single `roblox.xapk`) inside the `cordial-nx` directory.
+1. Place your Roblox `base.apk` + `split_config.arm64_v8a.apk` (or single `roblox.xapk`) inside the `witchbrew` directory.
 2. Run the preparation script:
 
 ```bash
 mkdir -p card
-python3 switch/prepare.py --sd card --nro switch/build/cordial.nro roblox.xapk
+python3 switch/prepare.py --sd card --nro switch/build/witchbrew.nro roblox.xapk
 ```
 
 *(If you use split APKs instead of an `.xapk`, pass `base.apk split_config.arm64_v8a.apk` at the end).*
@@ -92,10 +92,10 @@ Eden cannot open the Homebrew Menu, so there is a separate build that it starts 
 
 ```bash
 ./switch/toolchain/build.sh --emulator
-python3 switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/cordial-emulator.nro roblox.xapk
+python3 switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/witchbrew-emulator.nro roblox.xapk
 ```
 
-Then open `sdmc/switch/cordial/cordial.nro` in Eden. On Windows the card is `%APPDATA%\eden\sdmc`; [docs/switch.md](docs/switch.md#emulator) has the steps.
+Then open `sdmc/switch/witchbrew/witchbrew.nro` in Eden. On Windows the card is `%APPDATA%\eden\sdmc`; [docs/switch.md](docs/switch.md#emulator) has the steps.
 
 > [!WARNING]
 > In Eden v0.2.1 it has loaded `libroblox.so` and then stopped on a memory limit. That is fixed under a test model of Eden's kernel, but not yet confirmed in Eden. Expect Eden to close about a minute after joining a game: it aborts on the raw `svc #0` calls described under Known Limitations.
@@ -137,7 +137,7 @@ Selecting any text field automatically invokes the Horizon OS software keyboard.
 
 - **Stock Kernel `svc #0` Behavior:** Roblox occasionally executes raw `svc #0` instructions directly. Stock Atmosphère clears register x8 on unknown SVCs, which may cause disconnects after ~1 minute in-game. An experimental kernel patch (`switch/kernel/keep-x8.patch`) is provided for advanced users building custom Mesosphere binaries.
 - **No Media Codecs or WebView:** Video playback (`AMediaCodec`), voice chat, and embedded web views (such as interactive login captchas) are unsupported.
-- **Logs & Security:** Every launch writes a fresh diagnostic log to `sdmc:/switch/cordial/cordial.log`. Never share the `sdmc:/switch/cordial/data/secure/` folder — it stores your session cookies in plaintext.
+- **Logs & Security:** Every launch writes a fresh diagnostic log to `sdmc:/switch/witchbrew/witchbrew.log`. Never share the `sdmc:/switch/witchbrew/data/secure/` folder — it stores your session cookies in plaintext.
 
 ---
 
