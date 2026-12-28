@@ -1,12 +1,12 @@
 # Witchbrew
 
-> **Владелец Cordial —** [@LimesKey](https://github.com/LimesKey).
+> **Владелец Witchbrew —** [@LimesKey](https://github.com/LimesKey).
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/luohoa97/cordial/main/packaging/banner.svg" alt="Cordial" width="460">
+  <img src="https://raw.githubusercontent.com/luohoa97/witchbrew/main/packaging/banner.svg" alt="Witchbrew" width="460">
 </p>
 
-**Witchbrew** — это нативный слой совместимости homebrew и порт среды выполнения Cordial для Nintendo Switch (Horizon OS). Он загружает и запускает официальный Android-клиент Roblox для arm64-v8a напрямую на Horizon OS — без Linux, Android или Waydroid — используя собственный загрузчик ELF64, ленивое управление виртуальной памятью, трансляцию Bionic/NDK и аппаратно-ускоренный Mesa 20.1 (nouveau).
+**Witchbrew** — это нативный слой совместимости homebrew и порт среды выполнения Witchbrew для Nintendo Switch (Horizon OS). Он загружает и запускает официальный Android-клиент Roblox для arm64-v8a напрямую на Horizon OS — без Linux, Android или Waydroid — используя собственный загрузчик ELF64, ленивое управление виртуальной памятью, трансляцию Bionic/NDK и аппаратно-ускоренный Mesa 20.1 (nouveau).
 
 > [!WARNING]
 > **Экспериментальное ПО:** Этот порт находится в активной разработке. Не используйте свой основной аккаунт Roblox и всегда запускайте на emuMMC с настроенными DNS MITM / Exosphere.
@@ -80,8 +80,8 @@ python3 switch/prepare.py --sd card --nro switch/build/witchbrew.nro roblox.xapk
 
 1. Загрузитесь в Atmosphère с активным интернет-соединением.
 2. Удерживайте **R** при запуске любой установленной игры или картриджа, пока не откроется Homebrew Menu.
-   > **Важно:** Не запускайте из Альбома (Applet Mode). Cordial требуется память Title Takeover (~3,28 ГБ) для загрузки движка.
-3. Выберите **Cordial** в Homebrew Menu.
+   > **Важно:** Не запускайте из Альбома (Applet Mode). Witchbrew требуется память Title Takeover (~3,28 ГБ) для загрузки движка.
+3. Выберите **Witchbrew** в Homebrew Menu.
 
 ---
 
@@ -142,5 +142,5 @@ python3 switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/witch
 
 ## Лицензия и благодарности
 
-- Построено на основе Cordial, libnx, Mesa 20.1 (nouveau), libjnivm и Zig/LLVM.
+- Построено на основе Witchbrew, libnx, Mesa 20.1 (nouveau), libjnivm и Zig/LLVM.
 - Файлы патчей ядра в `switch/kernel/` лицензированы под GPL-2.0 в соответствии с libmesosphere от Atmosphère.

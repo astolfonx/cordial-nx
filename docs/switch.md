@@ -1,6 +1,6 @@
 # Nintendo Switch
 
-<!-- description: The homebrew port of Cordial for a modded Nintendo Switch: what it needs, how to build and install it, and what has and has not been run. -->
+<!-- description: The homebrew port of Witchbrew for a modded Nintendo Switch: what it needs, how to build and install it, and what has and has not been run. -->
 <!-- icon: gamepad -->
 
 `switch/` builds `witchbrew.nro`, a homebrew program that loads the arm64 Android
@@ -17,8 +17,8 @@ engine on Horizon, the Switch's own system, without Linux or Android.
 
 - A Switch that already runs Atmosphere. Use emuMMC, and an account you can
   afford to lose: this is an unofficial client on a modified console.
-- An installed game, or a cartridge. Cordial needs the memory a game gets.
-- Your own Roblox APK, **arm64-v8a**, with its splits. Cordial contains no part
+- An installed game, or a cartridge. Witchbrew needs the memory a game gets.
+- Your own Roblox APK, **arm64-v8a**, with its splits. Witchbrew contains no part
   of Roblox and does not fetch one.
 - About 1 GB free on the SD card (INFERRED).
 - x86-64 Linux with about 2 GB of disk to build on. devkitPro is not needed. It
@@ -75,11 +75,11 @@ in Linux, name it after `--sd` instead and skip the copying.
 
 The card should then hold:
 
-    switch/cordial/witchbrew.nro
-    switch/cordial/client-settings.json
-    switch/cordial/engine-version
-    switch/cordial/lib/libroblox.so
-    switch/cordial/assets/...
+    switch/witchbrew/witchbrew.nro
+    switch/witchbrew/client-settings.json
+    switch/witchbrew/engine-version
+    switch/witchbrew/lib/libroblox.so
+    switch/witchbrew/assets/...
 
 `client-settings.json` is Roblox's public settings document, downloaded by
 `prepare.py`. If that fails, open the address it prints in a browser and pass the
@@ -89,9 +89,9 @@ file with `--settings FILE`.
 
 1. Put the card back and start Atmosphere, connected to the internet.
 2. Hold **R** and start a game. Keep holding until the homebrew menu appears. It
-   must not say "Applet Mode"; opened from the Album, Cordial has too little
+   must not say "Applet Mode"; opened from the Album, Witchbrew has too little
    memory.
-3. Open Cordial.
+3. Open Witchbrew.
 
 ## Updating
 
@@ -104,13 +104,13 @@ which Roblox changes often. For a new Roblox version, repeat steps 3 and 4.
 
 ## When it stops
 
-Everything is in `switch/cordial/witchbrew.log` on the card, begun afresh at each
+Everything is in `switch/witchbrew/witchbrew.log` on the card, begun afresh at each
 start: copy it before trying again, and attach it to a report. A
 crash is reported there with its registers and a backtrace as offsets into
-`libroblox.so`. Check a log before sharing it: Cordial writes no cookie or name
+`libroblox.so`. Check a log before sharing it: Witchbrew writes no cookie or name
 to it, but the engine's own messages are not filtered.
 
-**The session is stored in the clear**, in `switch/cordial/data/secure/`: Horizon
+**The session is stored in the clear**, in `switch/witchbrew/data/secure/`: Horizon
 gives homebrew no keyring. Anyone holding the card can use your account. Signing
 out removes it.
 
@@ -128,7 +128,7 @@ Choosing a text box opens the system keyboard.
 
 ## Emulator
 
-An emulator starts Cordial directly: no homebrew menu, no game to hold R over. It
+An emulator starts Witchbrew directly: no homebrew menu, no game to hold R over. It
 needs its own build, because it gives the program no process handle and does not
 tell it about page faults, and the console build depends on both.
 
@@ -138,7 +138,7 @@ tell it about page faults, and the console build depends on both.
 > tests under a model of [Eden's](https://git.eden-emu.dev/eden-emu/eden) kernel.
 > Nothing past that point has been seen to work. **Expect Eden itself to close about a minute after you
 > join a game**: the engine makes a few system calls without libc, and Eden's
-> x86-64 CPU core aborts on the first. Cordial does not change the engine's code,
+> x86-64 CPU core aborts on the first. Witchbrew does not change the engine's code,
 > so only a change to Eden can cure that. Others descended from yuzu should
 > behave alike (INFERRED).
 
@@ -175,12 +175,12 @@ mappings, not that memory ran out.
 
 - **A joined game may end after about a minute** on a stock kernel. The engine
   makes a few system calls without libc, and Atmosphere's kernel erases the
-  number of each before Cordial sees it.
+  number of each before Witchbrew sees it.
   [`switch/kernel/`](../switch/kernel/README.md) has the detail and a kernel
   patch that has not been booted.
 - Memory cannot be writable and executable at once, so such a request is refused.
 - No media codecs, voice chat, web view, IPv6 or battery level.
-- C++ exceptions cannot cross from the engine into Cordial's own code.
+- C++ exceptions cannot cross from the engine into Witchbrew's own code.
 - The post-start step waits a fixed 250 ms where the desktop client watches the
   engine's log.
 
@@ -194,8 +194,8 @@ mappings, not that memory ran out.
 | `guest_thread.c`, `guest_syscall.c`, `guest_fd.c`, `sockets.c` | Android's threads, system calls, epoll and friends, sockets |
 | `files.c` | Android paths on the card, `/proc`, `/sys`, `/dev/urandom` |
 | `imports.c`, `android.c`, `media.c` | Android's C library and NDK |
-| `jni_vm.cpp`, `host.cpp`, `session.cpp` | What Cordial's own Java side (`native/`) expects around it |
-| `start.cpp` | The start-up order of `crates/cordial-runtime/src/bin/load/`, then input |
+| `jni_vm.cpp`, `host.cpp`, `session.cpp` | What Witchbrew's own Java side (`native/`) expects around it |
+| `start.cpp` | The start-up order of `crates/witchbrew-runtime/src/bin/load/`, then input |
 | `audio.cpp` | OpenSL ES (`native/opensles.cpp`) over audout |
 
 Graphics are devkitPro's Mesa 20.1 (nouveau, OpenGL ES), linked in. The engine's

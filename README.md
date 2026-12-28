@@ -1,13 +1,13 @@
-> **Owner of Cordial is** [@LimesKey](https://github.com/LimesKey).
+> **Owner of Witchbrew is** [@LimesKey](https://github.com/LimesKey).
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/luohoa97/cordial/main/packaging/banner.svg" alt="Cordial" width="460">
+  <img src="https://raw.githubusercontent.com/luohoa97/witchbrew/main/packaging/banner.svg" alt="Witchbrew" width="460">
 </p>
 
 
 # Witchbrew
 
-**Witchbrew** is a native homebrew compatibility layer and runtime port of Cordial for the Nintendo Switch (Horizon OS). It loads and runs the official arm64-v8a Android Roblox client directly on Horizon OS — without Linux, Android, or Waydroid — using a custom ELF64 loader, lazy virtual memory management, Bionic/NDK translation, and hardware-accelerated Mesa 20.1 (nouveau).
+**Witchbrew** is a native homebrew compatibility layer and runtime port of Witchbrew for the Nintendo Switch (Horizon OS). It loads and runs the official arm64-v8a Android Roblox client directly on Horizon OS — without Linux, Android, or Waydroid — using a custom ELF64 loader, lazy virtual memory management, Bionic/NDK translation, and hardware-accelerated Mesa 20.1 (nouveau).
 
 > [!WARNING]
 > **Experimental Software:** This port is under active development. Do not use your primary Roblox account, and always run on emuMMC with DNS MITM / Exosphere configured.
@@ -81,8 +81,8 @@ python3 switch/prepare.py --sd card --nro switch/build/witchbrew.nro roblox.xapk
 
 1. Boot into Atmosphère with an active internet connection.
 2. Hold **R** while launching any installed game or cartridge until the Homebrew Menu opens.
-   > **Important:** Do not launch from the Album (Applet Mode). Cordial requires Title Takeover memory (~3.28 GB) to load the engine.
-3. Select **Cordial** from the Homebrew Menu.
+   > **Important:** Do not launch from the Album (Applet Mode). Witchbrew requires Title Takeover memory (~3.28 GB) to load the engine.
+3. Select **Witchbrew** from the Homebrew Menu.
 
 ---
 
@@ -143,5 +143,5 @@ Selecting any text field automatically invokes the Horizon OS software keyboard.
 
 ## License & Acknowledgments
 
-- Built on top of Cordial, libnx, Mesa 20.1 (nouveau), libjnivm, and Zig/LLVM.
+- Built on top of Witchbrew, libnx, Mesa 20.1 (nouveau), libjnivm, and Zig/LLVM.
 - Kernel patch files under `switch/kernel/` are licensed under GPL-2.0 in accordance with Atmosphère's libmesosphere.
