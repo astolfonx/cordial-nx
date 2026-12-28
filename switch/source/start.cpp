@@ -164,11 +164,8 @@ void configure(const std::string& version) {
     strings(SET "nativeOverrideChannelPlatformName", SETTINGS, {"GoogleAndroidApp"});
     strings(SET "nativeSetRobloxChannel", SETTINGS, {"production"});
     set_directories();
-    char agent[512] = "";
-    if (cordial_build_user_agent(agent, sizeof agent)) {
-        logf_("calling setWebviewUserAgent");
-        strings(GL "setWebviewUserAgent", GL_CLASS, {agent});
-    }
+    // Skip setWebviewUserAgent here: calling it in configure() raises SIGTRAP on
+    // engine 2.750.0.2046, and InitParams.userAgent already supplies the agent.
     logf_("calling JNIAAssetManagerSetup_initNative");
     call("Java_com_roblox_client_JNIAAssetManagerSetup_initNative", cordial_asset_manager_init);
     call("Java_com_roblox_client_LocalStorageManager_initStorageManagerNativeV3",
