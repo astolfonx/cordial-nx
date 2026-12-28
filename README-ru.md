@@ -1,146 +1,90 @@
 # Witchbrew
 
-> **Владелец Witchbrew —** [@LimesKey](https://github.com/LimesKey).
+**Witchbrew** — homebrew-порт для Nintendo Switch, который напрямую загружает Android ARM64 движок Roblox (`libroblox.so`) на Horizon OS без эмуляции и без devkitPro.
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/luohoa97/witchbrew/main/packaging/banner.svg" alt="Witchbrew" width="460">
-</p>
+> **Статус:** экспериментальный проект в разработке.
+>
+> - **В Eden v0.2.1:** `libroblox.so` (движок `2.750.0.2046`) загружается, выполняет 604 933 релокации без единого неразрешённого импорта, запускает 2 376 конструкторов, проходит `JNI_OnLoad`, `configure()` и все `lifecycle_callbacks()` до `nativeOnPostResumed ok`. Дальше падает сам Eden: сначала в `dynarmic` (нереализованная инструкция `MRS`), затем в `Service.NVDRV`.
+> - **На реальной консоли Nintendo Switch:** пока не проверялось.
 
-**Witchbrew** — это нативный слой совместимости homebrew и порт среды выполнения Witchbrew для Nintendo Switch (Horizon OS). Он загружает и запускает официальный Android-клиент Roblox для arm64-v8a напрямую на Horizon OS — без Linux, Android или Waydroid — используя собственный загрузчик ELF64, ленивое управление виртуальной памятью, трансляцию Bionic/NDK и аппаратно-ускоренный Mesa 20.1 (nouveau).
+## Что нужно
 
-> [!WARNING]
-> **Экспериментальное ПО:** Этот порт находится в активной разработке. Не используйте свой основной аккаунт Roblox и всегда запускайте на emuMMC с настроенными DNS MITM / Exosphere.
+- Собственный Android APK / XAPK / split APK Roblox с файлом `lib/arm64-v8a/libroblox.so` (в репозиторий не входит).
+- Для сборки:
+  - **Linux:** `git`, `make`, `gcc`, `python3` (с `venv`).
+  - **Windows (MSYS2 UCRT64):** `git`, `make`, `gcc`, `flex`, `bison`, `m4`, `patch`, `diffutils`, `mingw-w64-ucrt-x86_64-zig`, `mingw-w64-ucrt-x86_64-python`, `mingw-w64-ucrt-x86_64-meson`, `mingw-w64-ucrt-x86_64-python-mako`, `mingw-w64-ucrt-x86_64-python-setuptools`.
 
----
+devkitPro не нужен: `switch/toolchain/build.sh` сам собирает тулчейн на базе Zig (clang/lld), newlib, libnx, libc++ и Mesa из исходников.
 
-## Ключевые возможности
+## Сборка
 
-- **Нативное выполнение на Horizon OS** — Напрямую загружает `libroblox.so` (arm64-v8a) в память кода процесса с поддержкой стандартных Android-релокаций и упакованных таблиц RELR/APS2.
-- **Полностью автономный инструментарий без зависимостей** — Собирает newlib, libnx, libc++, libc++abi, libunwind, libjnivm, libdrm_nouveau и Mesa 20.1 (EGL / GLESv2) с нуля через ziglang — без предварительно установленного devkitPro.
-- **Ленивая виртуальная память и обработка исключений** — Реализует `mmap`/`mprotect` с подгрузкой до 1 МБ по первому обращению через Data Abort-ловушки, сохраняя строгие политики ядра W^X.
-- **Аппаратный 3D-рендеринг и звук** — Подключает `ANativeWindow` к `NWindow` через Gallium-драйвер nouveau в Mesa для Tegra X1, звук выводится через `audout`.
-- **Полная поддержка Joy-Con и сенсорного экрана** — Сопоставляет контроллеры Switch (стики, триггеры, D-pad, кнопки) и события сенсорного экрана в портативном режиме напрямую с нативными колбэками ввода Roblox.
-- **Автоматическая подготовка SD-карты** — Включает `switch/prepare.py` для распаковки `.apk`, split APK или архивов `.xapk`, извлечения SSL-сертификатов и автоматической загрузки настроек клиента.
-
----
-
-## Предварительные требования
-
-- **Консоль:** Модифицированная Nintendo Switch с Atmosphère (настоятельно рекомендуется emuMMC).
-- **Игра для Title Takeover:** Любая установленная игра или картридж (необходима для запуска Homebrew Menu с полным объёмом ОЗУ ~3,2–3,5 ГБ).
-- **Файлы клиента Roblox:** Ваш собственный arm64-v8a Roblox `.apk` (с `split_config.arm64_v8a.apk`) или `.xapk`, извлечённый с Android-устройства.
-- **Хост сборки:** x86-64 Linux-окружение (нативный Linux, ВМ или WSL2) с ~3–4 ГБ свободного дискового пространства.
-
----
-
-## Сборка из исходников
-
-### 1. Установите зависимости для сборки
-
-**Arch Linux:**
-```bash
-sudo pacman -S --needed base-devel git curl python python-zstandard zstd
-```
-
-**Debian / Ubuntu / WSL2:**
-```bash
-sudo apt update && sudo apt install -y build-essential git curl python3 python3-venv python3-pip zstd
-pip install zstandard
-```
-
-### 2. Клонируйте репозиторий и запустите скрипт сборки
+### Для консоли (Atmosphère + hbmenu)
 
 ```bash
-git clone https://github.com/astolfonx/witchbrew
-cd witchbrew
 ./switch/toolchain/build.sh
 ```
 
-Первая сборка компилирует весь кросс-инструментарий, libnx, libc++ и Mesa 20.1 (~10 минут на 4 ядрах), запускает набор тестов ядра Unicorn и создаёт `switch/build/witchbrew.nro`.
+Результат: `switch/build/witchbrew.nro`.
 
----
+### Для эмулятора (Eden)
 
-## Подготовка SD-карты
-
-1. Поместите ваш Roblox `base.apk` + `split_config.arm64_v8a.apk` (или единый `roblox.xapk`) в каталог `witchbrew`.
-2. Запустите скрипт подготовки:
-
-```bash
-mkdir -p card
-python3 switch/prepare.py --sd card --nro switch/build/witchbrew.nro roblox.xapk
-```
-
-*(Если вы используете split APK вместо `.xapk`, передайте `base.apk split_config.arm64_v8a.apk` в конце).*
-
-3. Скопируйте созданную папку `card/switch/` в корень вашей SD-карты Switch (`sdmc:/`), объединив её с существующим каталогом `switch`.
-
----
-
-## Запуск на Switch
-
-1. Загрузитесь в Atmosphère с активным интернет-соединением.
-2. Удерживайте **R** при запуске любой установленной игры или картриджа, пока не откроется Homebrew Menu.
-   > **Важно:** Не запускайте из Альбома (Applet Mode). Witchbrew требуется память Title Takeover (~3,28 ГБ) для загрузки движка.
-3. Выберите **Witchbrew** в Homebrew Menu.
-
----
-
-## Эмулятор (Eden)
-
-В Eden нельзя открыть Homebrew Menu, поэтому для него есть отдельная сборка: эмулятор запускает её напрямую, без Title Takeover.
+Эмуляторы запускают NRO напрямую без hbmenu (title takeover) и не доставляют data-abort исключения в код программы. Флаг `--emulator` включает немедленное выделение памяти при `mmap`/`mprotect`:
 
 ```bash
 ./switch/toolchain/build.sh --emulator
-python3 switch/prepare.py --sd ~/.local/share/eden/sdmc --nro switch/build/witchbrew-emulator.nro roblox.xapk
 ```
 
-Затем откройте в Eden файл `sdmc/switch/witchbrew/witchbrew.nro`. В Windows карта лежит в `%APPDATA%\eden\sdmc`; все шаги — в [docs/switch.md](docs/switch.md#emulator) (на английском).
+Результат: `switch/build/witchbrew-emulator.nro`.
 
-> [!WARNING]
-> В Eden v0.2.1 она загрузила `libroblox.so` и остановилась на лимите памяти. На тестовой модели ядра Eden это исправлено, но в самом Eden ещё не проверено. Скорее всего, Eden закроется примерно через минуту после входа в игру: он аварийно завершается на сырых вызовах `svc #0`, описанных в разделе об ограничениях.
+Чтобы пересобрать только порт (когда тулчейн уже собран):
 
----
+```bash
+./switch/toolchain/build.sh [--emulator] port
+```
 
-## Управление
+### Зависимости в MSYS2 UCRT64
 
-| Nintendo Switch | Действие в Roblox |
-|---|---|
-| Левый / Правый стики | Движение и камера |
-| D-Pad, L, R, ZL, ZR, +, − | Стандартное управление геймпадом |
-| B (нижняя) | Подтвердить / Прыжок (раскладка кнопки A) |
-| A (правая) | Назад / Отмена (раскладка кнопки B) |
-| Y / X | Кнопка X / Кнопка Y |
-| Сенсорный экран | Прямой сенсорный ввод (портативный режим) |
+```bash
+pacman -S --needed git make gcc flex bison m4 patch diffutils \
+  mingw-w64-ucrt-x86_64-zig mingw-w64-ucrt-x86_64-python \
+  mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-python-mako \
+  mingw-w64-ucrt-x86_64-python-setuptools
+```
 
-При выборе любого текстового поля автоматически вызывается экранная клавиатура Horizon OS.
+## Подготовка SD-карты
 
----
+Распакуй свой APK/XAPK скриптом `switch/prepare.py`:
 
-## Обзор архитектуры
+```bash
+python3 switch/prepare.py --sd card --nro switch/build/witchbrew-emulator.nro путь/к/roblox.xapk
+```
 
-| Компонент | Описание |
-|---|---|
-| `switch/source/elf_load.c` | Собственный загрузчик ARM64 ELF, релокатор RELR/APS2 и резолвер символов |
-| `switch/source/vmem.c` | Резервирование виртуальных адресов и аллокатор с подгрузкой по требованию, до 1 МБ за раз |
-| `switch/source/exception.c` | Аппаратная ловушка исключений для page fault, сырых ловушек `svc #0` и дампов падений |
-| `switch/source/guest_*.c` | Потоки (изоляция Bionic TLS через TPIDR_EL0), epoll/таймеры и POSIX-сисколлы |
-| `switch/source/sockets.c` | Слой трансляции BSD-сокетов для HTTPS и UDP-трафика RakNet |
-| `switch/source/android.c` | Android NDK (`AAssetManager`, `ALooper`, `ANativeWindow`, EGL/GLESv2) |
-| `switch/source/jni_vm.cpp` | Мост JavaVM / JNIEnv на основе libjnivm |
-| `switch/source/start.cpp` | Последовательность начальной загрузки движка (AppBridge, GameActivity) и опрос HID-геймпада |
-| `switch/tests/horizon.py` | Модель ядра Horizon OS на основе Unicorn для автоматической проверки в CI |
+Скопируй содержимое папки `card/` на SD-карту Switch (или в папку `sdmc/` эмулятора Eden).
 
----
+- На **консоли** открывай hbmenu в **полном режиме памяти** (удерживай **R** при запуске любой игры; в режиме апплета из Альбома памяти не хватит) и запускай `witchbrew.nro`.
+- В **Eden** добавь `sdmc/switch/witchbrew` как папку с играми и запускай `witchbrew.nro`.
 
-## Известные ограничения и устранение неполадок
+Лог работы пишется в `sdmc:/switch/witchbrew/witchbrew.log`.
 
-- **Поведение стокового ядра при `svc #0`:** Roblox иногда выполняет сырые инструкции `svc #0` напрямую. Стоковая Atmosphère очищает регистр x8 при неизвестных SVC, что может вызывать разрывы соединения примерно через ~1 минуту в игре. Для продвинутых пользователей, собирающих собственные бинарники Mesosphere, предоставляется экспериментальный патч ядра (`switch/kernel/keep-x8.patch`).
-- **Нет медиакодеков и WebView:** Воспроизведение видео (`AMediaCodec`), голосовой чат и встроенные веб-представления (например, интерактивные капчи при входе) не поддерживаются.
-- **Логи и безопасность:** Каждый запуск записывает свежий диагностический лог в `sdmc:/switch/witchbrew/witchbrew.log`. Никогда не делитесь папкой `sdmc:/switch/witchbrew/data/secure/` — в ней хранятся ваши сессионные cookie в открытом виде.
+## Структура репозитория
 
----
+| Путь | Описание |
+| --- | --- |
+| `switch/source/` | Слой Horizon OS: загрузчик ELF, виртуальная память (`vmem.c`), потоки, сисколлы, сокеты, аудио, старт JNI, заглушки Android |
+| `switch/toolchain/` | Скрипт сборки и обёртки для Zig/clang/newlib/libnx/Mesa |
+| `switch/tests/` | Модель ядра (`horizon.py`) и тесты релокаций/памяти |
+| `switch/prepare.py` | Подготовка `sdmc:/switch/witchbrew` из твоего APK/XAPK |
+| `switch/kernel/` | Опциональный патч Atmosphère для сырых `svc #0` (`keep-x8.patch`) |
+| `native/` | C++ JNI-мост (`libjnivm`-привязки для классов Android/Roblox) |
+| `third_party/` | Сабмодули (`libjnivm`, `mcpelauncher-linker`) |
+| `patches/` | Патч, применяемый к копии `libjnivm` при сборке |
+| `docs/switch.md` | Подробная техническая документация |
 
-## Лицензия и благодарности
+## Что не реализовано
 
-- Построено на основе Witchbrew, libnx, Mesa 20.1 (nouveau), libjnivm и Zig/LLVM.
-- Файлы патчей ядра в `switch/kernel/` лицензированы под GPL-2.0 в соответствии с libmesosphere от Atmosphère.
+- Декодирование видео / MediaCodec / AImageReader (честно возвращают ошибку)
+- WebView, голосовой чат, заряд батареи, IPv6
+
+## Лицензия
+
+GPL-3.0-or-later. См. `LICENSE`, `NOTICE` и `THIRD-PARTY-NOTICES.md`.
