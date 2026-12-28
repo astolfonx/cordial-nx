@@ -24,7 +24,7 @@
 //
 // Not paused, not muted, not connected-but-inactive: absent. A capture stream in
 // any of those states still lights the desktop's microphone indicator and shows
-// every application that Cordial holds the device. `CaptureStream::close()`
+// every application that Witchbrew holds the device. `CaptureStream::close()`
 // therefore destroys the `pw_stream` rather than deactivating it.
 //
 // Four places call `CaptureStream::open()`: `AudioRecord::startRecording` and
@@ -37,7 +37,7 @@
 //
 // * **Enumeration must not open anything.** `enumerate_devices()` walks the
 // PipeWire registry and reads properties; it never constructs a `CaptureStream`.
-// The Settings microphone picker (`cordial_audio_sources`, `set_input_device`)
+// The Settings microphone picker (`witchbrew_audio_sources`, `set_input_device`)
 // only lists and moves a stream that is already open. If a picker ever lights the
 // indicator, that invariant is what broke.
 //
@@ -62,15 +62,15 @@
 #include <vector>
 
 #include "aaudio.h"
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 #include "pipewire_backend.h"
 
-namespace cordial {
+namespace witchbrew {
 
 // Defined in `jni_shim.cpp`. Declared here, outside the anonymous namespace
 // below, because a declaration written *inside* it would name a distinct,
 // unique-per-translation-unit symbol rather than the real
-// externally-linked `cordial::process_env` -- a link error waiting to
+// externally-linked `witchbrew::process_env` -- a link error waiting to
 // happen the day `WebRtcAudioTrack`'s pump thread below actually needs it,
 // rather than the compile error it should be.
 jnivm::ENV* process_env();
@@ -207,7 +207,7 @@ public:
     std::string productName;
 
     /// PipeWire converts on the graph edge, so a device's *native* rate is not
-    /// the set of rates a stream may ask for. These are the rates Cordial will
+    /// the set of rates a stream may ask for. These are the rates Witchbrew will
     /// actually accept from Roblox and honour, which is what the getter is
     /// asked to describe.
     static std::shared_ptr<jnivm::Array<jint>> rates(ENV*, Object*) {
@@ -243,7 +243,7 @@ public:
     /// PipeWire's `node.description` verbatim — "Raptor Lake-P/U/H cAVS
     /// Speaker", the same string the user's own volume control shows. The
     /// point of a device picker is that the user recognises the entry, so
-    /// anything invented here (a tidied-up name, a Cordial-branded one) makes
+    /// anything invented here (a tidied-up name, a Witchbrew-branded one) makes
     /// the list worse however much better it reads.
     static std::shared_ptr<CharSequence> getProductName(ENV*, Object* self) {
         return chars(self_of(self)->productName);
@@ -301,7 +301,7 @@ std::string default_source_node_name() {
 }
 
 /// Where a recording that is about to open should connect: the source the
-/// user chose in Settings (`CORDIAL_AUDIO_SOURCE`) if it is there, otherwise the
+/// user chose in Settings (`WITCHBREW_AUDIO_SOURCE`) if it is there, otherwise the
 /// default source as it is at this moment. Empty chosen means the second, which
 /// is exactly what these two callers did before there was a microphone picker.
 /// Enumeration only -- nothing here opens a stream.
@@ -354,13 +354,13 @@ public:
         }
         // Once, and only the first time. Whether Roblox asks for the device
         // list at all is a question `--dump-classes` cannot answer — the dump
-        // lists this class because Cordial registered it, not because anything
+        // lists this class because Witchbrew registered it, not because anything
         // called it — and it is the difference between a device list that is
         // used and one that is merely correct.
         static bool announced = false;
         if (!announced) {
             announced = true;
-            cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+            witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
                 "AudioManager.getDevices(0x%X) called by the engine; "
                 "answering with %zu of %zu PipeWire device(s), default first.",
                 flags, chosen.size(), devices.size());
@@ -381,7 +381,7 @@ public:
         static bool announced = false;
         if (!announced) {
             announced = true;
-            cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+            witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
                 "AudioManager.getCommunicationDevice called by the "
                 "engine.");
         }
@@ -392,10 +392,10 @@ public:
     }
 
     static jboolean isMicrophoneMute(ENV*, Object*) {
-        // Cordial has no global microphone mute of its own, and reporting the
+        // Witchbrew has no global microphone mute of its own, and reporting the
         // *host's* mute state would be reporting on a control Roblox cannot
         // then operate through `setMicrophoneMute`. False is the truthful
-        // answer to "is Cordial muting the microphone", which is the question
+        // answer to "is Witchbrew muting the microphone", which is the question
         // this object is being asked.
         return false;
     }
@@ -467,7 +467,7 @@ public:
         // recorder that could go on to open the microphone, and a log that
         // shows one of them and hides the rest is a log nobody can count with.
         // Constructing one opens nothing; only `startRecording` does.
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
             "android.media.AudioRecord constructed (%d Hz, "
             "channelConfig 0x%X, format %d); no capture stream until startRecording.",
             sampleRateInHz, channelConfig, audioFormat);
@@ -478,7 +478,7 @@ public:
             // Reported now, at construction, rather than by producing silence
             // later. `getState()` staying UNINITIALIZED is how AudioRecord
             // says this, and every caller checks it before recording.
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "AudioRecord asked for encoding %d; only "
                 "ENCODING_PCM_16BIT (2) is supported, so this recorder reports "
                 "STATE_UNINITIALIZED and will not open the microphone.", audioFormat);
@@ -529,7 +529,7 @@ public:
         return 0;
     }
 
-    /// **One of exactly two places in Cordial that open the microphone.**
+    /// **One of exactly two places in Witchbrew that open the microphone.**
     static void startRecording(ENV*, Object* self) {
         auto* r = as(self);
         if (!r || r->sampleRate <= 0) return;
@@ -541,7 +541,7 @@ public:
             // behind it is the "stub that lies" this project keeps finding the
             // cost of: the caller would sit reading zero bytes forever with
             // nothing to explain why.
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "AudioRecord.startRecording could not open a "
                 "capture stream; staying stopped rather than reporting a recording that "
                 "is not happening.");
@@ -695,7 +695,7 @@ public:
         static bool said = false;
         if (!said) {
             said = true;
-            cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+            witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
                 "WebRtcAudioManager.init reports %s: WebRtcAudioTrack "
                 "implements the downlink and WebRtcAudioRecord implements the uplink, so a voice "
                 "session can both send and receive.", cached ? "success" : "failure");
@@ -730,7 +730,7 @@ public:
     }
 
     // Android's hardware audio effects. There are none here — PipeWire's echo
-    // canceller is a separate module the user opts into, not something Cordial
+    // canceller is a separate module the user opts into, not something Witchbrew
     // can claim on the device's behalf — and saying otherwise would have
     // WebRTC switch off its own software AEC in favour of one that does not
     // exist, which is audible as echo rather than as an error.
@@ -805,7 +805,7 @@ bool cache_audio_parameters(ENV* env, Object* self, jlong native_audio_manager) 
     void* fn = find_registered_native(env, "org/webrtc/voiceengine/WebRtcAudioManager",
                                        "nativeCacheAudioParameters");
     if (!fn) {
-        cordial_logf(CORDIAL_LOG_WARN, "audio",
+        witchbrew_logf(WITCHBREW_LOG_WARN, "audio",
             "WebRtcAudioManager.init: nativeCacheAudioParameters was "
             "never registered by the engine; its own audio device module will not have these "
             "figures cached, and init() is told so rather than reporting success anyway.");
@@ -894,7 +894,7 @@ public:
     static jint initRecording(ENV* env, Object* self, jint sample_rate, jint num_channels) {
         auto* r = as(self);
         if (!r || sample_rate <= 0 || num_channels <= 0) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "WebRtcAudioRecord.initRecording(%d Hz, %d ch): "
                 "refusing an impossible format.", sample_rate, num_channels);
             return -1;
@@ -909,7 +909,7 @@ public:
         // time without an intervening `stopRecording`; there is nothing here
         // to migrate a running recording onto a new format, only a refusal.
         if (r->recording.load()) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "WebRtcAudioRecord.initRecording(%d Hz, %d ch): called "
                 "while already recording; reallocating recordBuffer now would free memory the "
                 "pump thread may be reading, so refusing rather than risking a use-after-free.",
@@ -919,7 +919,7 @@ public:
         void* cache_fn = find_registered_native(
             env, "org/webrtc/voiceengine/WebRtcAudioRecord", "nativeCacheDirectBufferAddress");
         if (!cache_fn) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "WebRtcAudioRecord.initRecording: "
                 "nativeCacheDirectBufferAddress was never registered by the engine, so there is "
                 "nobody on the other end of a buffer this would hand over; refusing rather than "
@@ -944,21 +944,21 @@ public:
         using CacheFn = void (*)(JNIEnv*, jobject, jobject, jlong);
         reinterpret_cast<CacheFn>(cache_fn)(jni, thiz, jbuf, r->nativeAudioRecord);
 
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
             "WebRtcAudioRecord.initRecording(%d Hz, %d ch): %u byte "
             "buffer cached with the engine; no capture stream until startRecording.",
             sample_rate, num_channels, r->bufferBytes);
         return static_cast<jint>(r->bufferBytes);
     }
 
-    /// **One of exactly two places in Cordial that open the microphone** —
+    /// **One of exactly two places in Witchbrew that open the microphone** —
     /// `AudioRecord::startRecording` above is the other, and
     /// `pipewire_backend.h`'s own comment on `CaptureStream::open` names both
     /// as the only permitted callers.
     static jboolean startRecording(ENV* env, Object* self) {
         auto* r = as(self);
         if (!r || !r->recordBuffer) {
-            cordial_logf(CORDIAL_LOG_WARN, "audio",
+            witchbrew_logf(WITCHBREW_LOG_WARN, "audio",
                 "WebRtcAudioRecord.startRecording called before a "
                 "successful initRecording; refusing.");
             return false;
@@ -967,7 +967,7 @@ public:
         void* data_fn = find_registered_native(
             env, "org/webrtc/voiceengine/WebRtcAudioRecord", "nativeDataIsRecorded");
         if (!data_fn) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "WebRtcAudioRecord.startRecording: nativeDataIsRecorded "
                 "was never registered by the engine; there is nowhere to deliver samples, so "
                 "refusing rather than opening a microphone that would record into nothing.");
@@ -979,7 +979,7 @@ public:
         // reasoning `AudioRecord::startRecording` above already applies.
         r->targetNode = source_node_name_for_recording();
         if (!r->capture.open(r->sampleRate, r->channels, r->targetNode)) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "WebRtcAudioRecord.startRecording could not open a "
                 "capture stream; staying stopped rather than reporting a recording that is not "
                 "happening.");
@@ -991,7 +991,7 @@ public:
         // object it reads `recordBuffer`/`nativeAudioRecord` off.
         auto self_ref = std::static_pointer_cast<WebRtcAudioRecord>(r->shared_from_this());
         r->pump = std::thread([self_ref, data_fn] { self_ref->run_pump(data_fn); });
-        cordial_logf(CORDIAL_LOG_INFO, "audio",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
             "WebRtcAudioRecord.startRecording: microphone opened at "
             "%u Hz, %u channel(s).", r->sampleRate, r->channels);
         return true;
@@ -1054,7 +1054,7 @@ public:
         if (pump.joinable()) pump.join();
         capture.close(); // idempotent; covers a stop before any start
         if (was_recording) {
-            cordial_logf(CORDIAL_LOG_INFO, "audio",
+            witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
                 "WebRtcAudioRecord: microphone closed.");
         }
     }
@@ -1086,13 +1086,13 @@ private:
 
         // This thread did not exist when the process's `JavaVM` stood up, so
         // without attaching it here every JNI call below finds nothing —
-        // `cordial::process_env()`'s own comment in `jni_shim.cpp` is the
+        // `witchbrew::process_env()`'s own comment in `jni_shim.cpp` is the
         // established reason to reach for `AttachCurrentThread` rather than
         // `GetEnv`, exactly as `WebRtcAudioTrack::run_pump` already relies on
         // it for the identical problem on the playback side.
-        auto* thread_env = cordial::process_env();
+        auto* thread_env = witchbrew::process_env();
         if (!thread_env) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "WebRtcAudioRecord pump: could not attach to the "
                 "process JavaVM; recording stops here.");
             return; // `closer` clears `recording` and closes `capture` here.
@@ -1141,7 +1141,7 @@ private:
 //
 // Method descriptors are from the dex. That `initPlayout`'s arguments are sample
 // rate, channel count and a buffer-size multiplier is **`INFERRED`** from WebRTC's
-// public `WebRtcAudioTrack.java`. The buffer-size arithmetic is Cordial's own.
+// public `WebRtcAudioTrack.java`. The buffer-size arithmetic is Witchbrew's own.
 class WebRtcAudioTrack : public Object {
 public:
     /// The engine's own handle from `<init>(J)V`, handed back on every native
@@ -1188,7 +1188,7 @@ public:
                              jdouble buffer_size_factor) {
         auto* t = as(self);
         if (!t || sample_rate <= 0 || num_channels <= 0) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "WebRtcAudioTrack.initPlayout(%d Hz, %d ch): refusing "
                 "an impossible format.", sample_rate, num_channels);
             return -1;
@@ -1196,7 +1196,7 @@ public:
         void* cache_fn = find_registered_native(
             env, "org/webrtc/voiceengine/WebRtcAudioTrack", "nativeCacheDirectBufferAddress");
         if (!cache_fn) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "WebRtcAudioTrack.initPlayout: "
                 "nativeCacheDirectBufferAddress was never registered by the engine, so there is "
                 "nobody on the other end of a buffer this would hand over; refusing rather than "
@@ -1223,7 +1223,7 @@ public:
         using CacheFn = void (*)(JNIEnv*, jobject, jobject, jlong);
         reinterpret_cast<CacheFn>(cache_fn)(jni, thiz, jbuf, t->nativeAudioTrack);
 
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
             "WebRtcAudioTrack.initPlayout(%d Hz, %d ch, factor=%.2f): "
             "%u byte buffer cached with the engine.", sample_rate, num_channels, factor,
             t->bufferBytes);
@@ -1238,7 +1238,7 @@ public:
     static jboolean startPlayout(ENV* env, Object* self) {
         auto* t = as(self);
         if (!t || !t->playoutBuffer) {
-            cordial_logf(CORDIAL_LOG_WARN, "audio",
+            witchbrew_logf(WITCHBREW_LOG_WARN, "audio",
                 "WebRtcAudioTrack.startPlayout called before a "
                 "successful initPlayout; refusing.");
             return false;
@@ -1247,7 +1247,7 @@ public:
         void* pull_fn = find_registered_native(
             env, "org/webrtc/voiceengine/WebRtcAudioTrack", "nativeGetPlayoutData");
         if (!pull_fn) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "WebRtcAudioTrack.startPlayout: nativeGetPlayoutData "
                 "was never registered by the engine; there is nothing to pull data from, so "
                 "refusing rather than opening a stream that would play silence forever.");
@@ -1256,7 +1256,7 @@ public:
         if (!t->stream.open(t->sampleRate, t->channels, /*bits_per_sample=*/16,
                             /*container_bits=*/16, /*big_endian=*/false,
                             /*max_pending_buffers=*/4, audio::configured_output_device())) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "WebRtcAudioTrack.startPlayout: PipeWire refused a "
                 "%u Hz, %u channel S16 stream.", t->sampleRate, t->channels);
             return false;
@@ -1275,7 +1275,7 @@ public:
         // explicit `Destroy()` this file controls the timing of.
         auto self_ref = std::static_pointer_cast<WebRtcAudioTrack>(t->shared_from_this());
         t->pump = std::thread([self_ref, pull_fn] { self_ref->run_pump(pull_fn); });
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
             "WebRtcAudioTrack.startPlayout: pulling playout data at "
             "%u Hz, %u channel(s).", t->sampleRate, t->channels);
         return true;
@@ -1384,7 +1384,7 @@ public:
             std::lock_guard<std::mutex> guard(lock_);
             owned_.clear();
         }
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio", "WebRtcAudioTrack: playout stream closed.");
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio", "WebRtcAudioTrack: playout stream closed.");
     }
 
     ~WebRtcAudioTrack() { stop(); }
@@ -1431,7 +1431,7 @@ private:
                     std::lock_guard<std::mutex> guard(self->lock_);
                     self->owned_.clear();
                 }
-                cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+                witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
                     "WebRtcAudioTrack: playout stream closed (pump "
                     "exited without stop() -- see run_pump's own comment).");
             }
@@ -1439,12 +1439,12 @@ private:
 
         // This thread did not exist when the process's `JavaVM` stood up, so
         // without attaching it here every JNI call below finds nothing --
-        // `cordial::process_env()`'s own comment in `jni_shim.cpp` is the
+        // `witchbrew::process_env()`'s own comment in `jni_shim.cpp` is the
         // established reason to reach for `AttachCurrentThread` rather than
         // `GetEnv` for exactly this situation.
-        auto* thread_env = cordial::process_env();
+        auto* thread_env = witchbrew::process_env();
         if (!thread_env) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "WebRtcAudioTrack pump: could not attach to the "
                 "process JavaVM; playout stops here.");
             return; // `closer` clears `open_`/`playing` and closes `stream` here.
@@ -1484,7 +1484,7 @@ private:
             } else {
                 const uint64_t n = ++dropped;
                 if ((n & (n - 1)) == 0) {
-                    cordial_logf(CORDIAL_LOG_WARN, "audio",
+                    witchbrew_logf(WITCHBREW_LOG_WARN, "audio",
                         "WebRtcAudioTrack pump: no room after 500 ms, "
                         "dropped %llu buffer(s) so far -- the playback stream is not draining.",
                         static_cast<unsigned long long>(n));
@@ -1510,12 +1510,12 @@ private:
 
 } // namespace
 
-/// `CORDIAL_AUDIO_SELFTEST=1` prints the device list Roblox would be given, at
+/// `WITCHBREW_AUDIO_SELFTEST=1` prints the device list Roblox would be given, at
 /// the moment the audio classes are registered.
 ///
 /// It exists because of a gap that took a while to notice: the whole audio
 /// backend can be verified out of process (`native/audio_probe.cpp` does), and
-/// none of that says whether it works *inside* `cordial-run`, where bionic's
+/// none of that says whether it works *inside* `witchbrew-run`, where bionic's
 /// linker, libjnivm and a second libc are in the same address space. Until
 /// something in Roblox actually asks for audio, this is the only way to find
 /// out, and "nothing asked, so nothing was tested" is how a backend stays
@@ -1525,19 +1525,19 @@ private:
 /// the microphone rule at the top of this file, which this must not be the
 /// exception to.
 void audio_selftest() {
-    if (!std::getenv("CORDIAL_AUDIO_SELFTEST")) return;
+    if (!std::getenv("WITCHBREW_AUDIO_SELFTEST")) return;
     std::vector<audio::DeviceInfo> devices = audio::enumerate_devices();
-    cordial_logf(CORDIAL_LOG_INFO, "audio",
+    witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
         "selftest: PipeWire reports %zu audio device(s).",
         devices.size());
     for (const audio::DeviceInfo& d : devices) {
         auto info = make_device_info(d);
-        cordial_logf(CORDIAL_LOG_INFO, "audio",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
             "selftest:   id=%d %s%s type=%d productName='%s'",
             info->id, d.is_source ? "input " : "output", d.is_default ? " (host default)" : "",
             info->type, info->productName.c_str());
     }
-    cordial_logf(CORDIAL_LOG_INFO, "audio",
+    witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
         "selftest: capture streams open = %u (must be 0: listing "
         "microphones does not use one).", audio::active_capture_streams());
 }
@@ -1567,8 +1567,8 @@ public:
     /// latency produces underruns rather than an error anybody can trace.
     static jboolean supportsLowLatency(jnivm::ENV*, jnivm::Class*) { return JNI_FALSE; }
 
-    /// **AAudio: true unless `CORDIAL_AUDIO=java` asked otherwise, or there is no
-    /// host audio backend.** The same `cordial_audio_backend_is_aaudio` decides
+    /// **AAudio: true unless `WITCHBREW_AUDIO=java` asked otherwise, or there is no
+    /// host audio backend.** The same `witchbrew_audio_backend_is_aaudio` decides
     /// whether `libaaudio.so` is registered, so the two cannot disagree.
     ///
     /// **This predicate, not `dlopen`, is the gate:** answer false and FMOD never
@@ -1579,9 +1579,9 @@ public:
     /// ES. That is why `host_backend_available()` is part of the condition. See
     /// docs/analysis/aaudio-contract.md and ADR-023.
     static jboolean supportsAAudio(jnivm::ENV*, jnivm::Class*) {
-        if (!cordial_audio_backend_is_aaudio()) return JNI_FALSE;
+        if (!witchbrew_audio_backend_is_aaudio()) return JNI_FALSE;
         if (!audio::host_backend_available()) {
-            cordial_logf(CORDIAL_LOG_WARN, "audio",
+            witchbrew_logf(WITCHBREW_LOG_WARN, "audio",
                 "AAudio is selected but no PipeWire session is "
                 "reachable; answering supportsAAudio() false so FMOD keeps its "
                 "AudioDevice fallback. Claiming AAudio here would cost all audio, not just "
@@ -1620,12 +1620,12 @@ public:
     /// The magnitude check stays as an assertion, so that a build passing them in
     /// another order is refused rather than opening a stream at 2 Hz.
     jboolean init(jnivm::ENV*, jint channels, jint rate, jint buffer_frames, jint buffer_count) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
             "AudioDevice.init(channels=%d, rate=%d, frames=%d, "
             "buffers=%d)", channels, rate, buffer_frames, buffer_count);
 
         if (rate < 8000 || rate > 192000 || channels < 1 || channels > 8) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "AudioDevice.init: refusing (channels=%d, rate=%d). "
                 "The argument order measured on 2026-08-06 was (channels, rate, frames, "
                 "buffers); this build appears to pass something else. Reporting failure rather "
@@ -1652,13 +1652,13 @@ public:
         // The sink comes from `configured_output_device()` rather than from
         // anything FMOD said, and it cannot come from anywhere else: Roblox's
         // own picker is populated by FMOD's output backend, which presents a
-        // single device on every path Cordial provides, and the AAudio path
+        // single device on every path Witchbrew provides, and the AAudio path
         // has no `AAudioStreamBuilder_setDeviceId` for the engine to ask with
         // (`docs/analysis/aaudio-contract.md`). Empty is the default and means
         // the session's own default sink, followed live.
         if (!stream_.open(static_cast<uint32_t>(rate), static_cast<uint32_t>(channels),
                           16, 16, false, depth, audio::configured_output_device())) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "AudioDevice.init: PipeWire refused a %d Hz, %d "
                 "channel S16 stream; reporting failure to FMOD.", rate, channels);
             return JNI_FALSE;
@@ -1674,7 +1674,7 @@ public:
         std::lock_guard<std::mutex> guard(lock_);
         pending_depth_ = depth;
         open_ = true;
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
             "AudioDevice.init: PipeWire playback open at %d Hz, %d "
             "channel(s), S16.", rate, channels);
         return JNI_TRUE;
@@ -1702,7 +1702,7 @@ public:
                 static std::atomic<uint64_t> dropped{0};
                 const uint64_t n_dropped = ++dropped;
                 if ((n_dropped & (n_dropped - 1)) == 0) {
-                    cordial_logf(CORDIAL_LOG_WARN, "audio",
+                    witchbrew_logf(WITCHBREW_LOG_WARN, "audio",
                         "AudioDevice.write: no room after 500 ms, "
                         "dropped %llu buffer(s) so far — the playback stream is not draining.",
                         static_cast<unsigned long long>(n_dropped));
@@ -1748,7 +1748,7 @@ public:
             std::lock_guard<std::mutex> guard(lock_);
             owned_.clear();
         }
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio", "AudioDevice.close: playback stream closed.");
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio", "AudioDevice.close: playback stream closed.");
     }
 
     static void Register(jnivm::ENV* env) {
@@ -1796,7 +1796,7 @@ private:
     std::mutex lock_;
     std::condition_variable space_;
     bool open_ = false;
-    cordial::audio::PlaybackStream stream_;
+    witchbrew::audio::PlaybackStream stream_;
     std::vector<std::unique_ptr<uint8_t[]>> owned_;
 };
 
@@ -1813,4 +1813,4 @@ void register_audio_classes(jnivm::ENV* env) {
     audio_selftest();
 }
 
-} // namespace cordial
+} // namespace witchbrew

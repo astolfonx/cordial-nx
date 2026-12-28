@@ -1,5 +1,5 @@
 // Who is signed in, kept across a restart: the engine holds both halves in
-// memory only. crates/cordial-runtime/src/{identity,cookies}.rs, whose comments
+// memory only. crates/witchbrew-runtime/src/{identity,cookies}.rs, whose comments
 // have the contract with the engine. Neither a cookie nor a name is ever logged.
 //
 // Both are files on the SD card, in the clear: Horizon gives homebrew no
@@ -20,23 +20,23 @@
 #include "session.h"
 
 extern "C" {
-#include "cordial.h"
+#include "witchbrew.h"
 
-void cordial_identity_publish(long long, const char*, const char*, long long, int, int);
-void cordial_identity_clear();
-void cordial_identity_set_sinks(void (*)(const char*), void (*)());
-void cordial_cookies_set_host_sink(void (*)(const char*));
-int cordial_cookies_register_handler(void*, char*, size_t);
-int cordial_cookies_get_for_domain(void*, const char*, const char*, char*, size_t, size_t*, char*, size_t);
-int cordial_call_static_strings(void*, const char*, const char* const*, size_t, char*, size_t);
+void witchbrew_identity_publish(long long, const char*, const char*, long long, int, int);
+void witchbrew_identity_clear();
+void witchbrew_identity_set_sinks(void (*)(const char*), void (*)());
+void witchbrew_cookies_set_host_sink(void (*)(const char*));
+int witchbrew_cookies_register_handler(void*, char*, size_t);
+int witchbrew_cookies_get_for_domain(void*, const char*, const char*, char*, size_t, size_t*, char*, size_t);
+int witchbrew_call_static_strings(void*, const char*, const char* const*, size_t, char*, size_t);
 }
 
 namespace {
 
 #define SET "Java_com_roblox_engine_jni_NativeSettingsInterface_"
 constexpr const char* SETTINGS = "com/roblox/engine/jni/NativeSettingsInterface";
-constexpr const char* IDENTITY = CORDIAL_DIR "/data/secure/identity";
-constexpr const char* COOKIES = CORDIAL_DIR "/data/secure/cookies";
+constexpr const char* IDENTITY = WITCHBREW_DIR "/data/secure/identity";
+constexpr const char* COOKIES = WITCHBREW_DIR "/data/secure/cookies";
 
 std::mutex g_lock;  // the sinks run on the engine's threads
 long long g_user;
@@ -54,7 +54,7 @@ std::string load(const char* path) {
     return out;
 }
 bool save(const char* path, const std::string& s) {
-    mkdir(CORDIAL_DIR "/data/secure", 0700);
+    mkdir(WITCHBREW_DIR "/data/secure", 0700);
     std::string next = std::string(path) + ".new";
     FILE* f = fopen(next.c_str(), "wb");
     if (!f) return false;
@@ -132,7 +132,7 @@ bool publish(const std::string& json) {
     json_member(json, "membershipType", member);
     json_member(json, "isUnder13", under);
     json_member(json, "hasRobloxSubscription", plus);
-    cordial_identity_publish(user, name.c_str(), shown.c_str(), strtoll(member.c_str(), nullptr, 10), under == "true", plus == "true");
+    witchbrew_identity_publish(user, name.c_str(), shown.c_str(), strtoll(member.c_str(), nullptr, 10), under == "true", plus == "true");
     std::lock_guard<std::mutex> l(g_lock);
     g_user = user, g_signed_out = false;
     return true;
@@ -144,7 +144,7 @@ void on_login(const char* data) {
     logf_("signed in%s", save(IDENTITY, data) ? "" : ", but the identity was not saved");
 }
 void on_logout() {
-    cordial_identity_clear();
+    witchbrew_identity_clear();
     std::lock_guard<std::mutex> l(g_lock);
     if (g_user) logf_("signed out");
     g_user = 0, g_signed_out = true;
@@ -175,17 +175,17 @@ std::string settable(const std::string& jar) {
 }  // namespace
 
 void session_open() {
-    cordial_identity_set_sinks(on_login, on_logout);
+    witchbrew_identity_set_sinks(on_login, on_logout);
     std::string id = load(IDENTITY);
     if (!id.empty()) logf_("a saved identity: %s", publish(id) ? "restored" : "unreadable, ignored");
 }
 
 void session_listen(Module* engine) {
     char err[256] = "";
-    cordial_cookies_set_host_sink(on_host);
+    witchbrew_cookies_set_host_sink(on_host);
     void* f = module_symbol(engine, "Java_com_roblox_universalapp_cookie_JNICookieProtocol_updateOnSetCookieHandler");
     if (!f) logf_("updateOnSetCookieHandler is not exported; only the usual hosts are saved");
-    else if (cordial_cookies_register_handler(f, err, sizeof err)) logf_("updateOnSetCookieHandler failed: %s", err);
+    else if (witchbrew_cookies_register_handler(f, err, sizeof err)) logf_("updateOnSetCookieHandler failed: %s", err);
 }
 
 // After nativeAppBridgeV2InitWithParams, which makes the jar, and before
@@ -204,7 +204,7 @@ void session_restore(Module* engine) {
             std::string host = g_saved.substr(at, tab - at), jar = g_saved.substr(tab + 1, end - tab - 1);
             on_host(host.c_str());
             const char* a[] = {host.c_str(), jar.c_str()};
-            if (cordial_call_static_strings(set, SETTINGS, a, 2, err, sizeof err)) logf_("cookies for %s: %s", host.c_str(), err);
+            if (witchbrew_call_static_strings(set, SETTINGS, a, 2, err, sizeof err)) logf_("cookies for %s: %s", host.c_str(), err);
             else n++;
         }
         at = end + 1;
@@ -220,7 +220,7 @@ void session_restore(Module* engine) {
     void* id = module_symbol(engine, SET "nativeSetUserId");
     const char* a[] = {user.c_str()};
     if (!id) logf_("nativeSetUserId is not exported; the engine will not know who is signed in");
-    else if (cordial_call_static_strings(id, SETTINGS, a, 1, err, sizeof err)) logf_("nativeSetUserId failed: %s", err);
+    else if (witchbrew_call_static_strings(id, SETTINGS, a, 1, err, sizeof err)) logf_("nativeSetUserId failed: %s", err);
 }
 
 // On the engine's main thread. Writes only when the jar differs from the file.
@@ -238,7 +238,7 @@ void session_save(Module* engine) {
     std::string out;
     for (auto& host : hosts) {
         size_t need = 0;
-        if (cordial_cookies_get_for_domain(get, SETTINGS, host.c_str(), buf.data(), buf.size(), &need, err, sizeof err)) {
+        if (witchbrew_cookies_get_for_domain(get, SETTINGS, host.c_str(), buf.data(), buf.size(), &need, err, sizeof err)) {
             // A partial save would drop a host that still has a session.
             return logf_("cookies for %s: %s; nothing saved", host.c_str(), err);
         }

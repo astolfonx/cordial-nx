@@ -1,9 +1,9 @@
 #!/bin/bash
-# Builds cordial.nro without devkitPro: zig's clang, newlib, libnx, libc++ and
+# Builds witchbrew.nro without devkitPro: zig's clang, newlib, libnx, libc++ and
 # Mesa from source, then the port. Needs git, make, gcc and python3 with venv.
 #   switch/toolchain/build.sh [--emulator] [stage...]   stages: see the end; all by default
-#   --emulator   cordial-emulator.nro, for Eden, which starts it without hbmenu;
-#                the console's cordial.nro is left alone. See docs/switch.md.
+#   --emulator   witchbrew-emulator.nro, for Eden, which starts it without hbmenu;
+#                the console's witchbrew.nro is left alone. See docs/switch.md.
 #   WORK=dir   where everything goes (default switch/build, about 1.2 GB)
 set -euo pipefail
 EMU= OUT=witchbrew STAGES=()
@@ -113,7 +113,7 @@ runtime() {
     objects libnx -O2 -w -mtune=cortex-a57 -DLIBNX_NO_DEPRECATION -I"$N/include" -I"$N/include/switch" -I"$W/obj"
   SRC=$Z/lib
   grep '^libunwind' "$HERE/cxx-sources.txt" | sed "s#^#$Z/lib/#" | objects cxx -O2 -w -fexceptions -funwind-tables -D_LIBUNWIND_IS_BAREMETAL \
-    -D_LIBUNWIND_IS_NATIVE_ONLY -D__eh_frame_start=__cordial_eh_start -D__eh_frame_end=__cordial_eh_end -I"$Z/lib/libunwind/include"
+    -D_LIBUNWIND_IS_NATIVE_ONLY -D__eh_frame_start=__witchbrew_eh_start -D__eh_frame_end=__witchbrew_eh_end -I"$Z/lib/libunwind/include"
   local cxx="-std=c++23 -O2 -w -fexceptions -frtti -funwind-tables -D_GNU_SOURCE -DLIBCXX_BUILDING_LIBCXXABI -I$Z/lib/libcxx/src -I$Z/lib/libcxx/libc -I$Z/lib/libcxxabi/src"
   grep '^libcxx/' "$HERE/cxx-sources.txt" | sed "s#^#$Z/lib/#" | objects cxx $cxx -D_LIBCPP_BUILDING_LIBRARY -DLIBCPP_BUILDING_LIBRARY
   grep '^libcxxabi/' "$HERE/cxx-sources.txt" | sed "s#^#$Z/lib/#" | objects cxx $cxx -D_LIBCXXABI_BUILDING_LIBRARY \
@@ -170,14 +170,14 @@ END
 }
 port() {
   local NW=$(native_path "$W") NSW=$(native_path "$SW") NROOT=$(native_path "$ROOT")
-  local c="-O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DCORDIAL_MESA ${EMU:+-DCORDIAL_EMULATOR} -I$NSW/compat -I$NW/mesa-out/include"
+  local c="-O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DWITCHBREW_MESA ${EMU:+-DWITCHBREW_EMULATOR} -I$NSW/compat -I$NW/mesa-out/include"
   SRC=$SW/source; ls "$SRC"/*.c "$SRC"/*.s | FORCE=1 objects port$EMU -std=gnu17 -fno-builtin-memset $c
   local j="-I$NSW/compat -std=c++17 -include exception -O2 -w -fexceptions -frtti -funwind-tables -D_GNU_SOURCE -DHAVE_LOGGER -DJNI_DEBUG -DEnableJNIVMGC -DJNIVM_FAKE_JNI_SYNTAX=0 -I$NW/libjnivm/include -I$NROOT/native/jnivm_logger -I$NROOT/native"
   SRC=$W/libjnivm; find "$SRC/src" -name '*.cpp' | grep -v 'fake-jni\|baron\|/tests/\|/examples/' | objects jnivm $j
   SRC=$ROOT/native; { for f in accessibility android_classes audio_classes battery clipboard cookies deeplink game_activity init_params \
       jni_shim legacy_stdio local_storage opensles permissions_transport platform_classes quote_interface unanswered_classes; do echo "$SRC/$f.cpp"; done
     ls "$SRC"/jnivm_logger/*.cpp; } | FORCE=1 objects native $j
-  SRC=$SW/source; ls "$SRC"/*.cpp | FORCE=1 objects port$EMU $j ${EMU:+-DCORDIAL_EMULATOR} -I"$NSW/source" "-DFLAG_NAMES_FILE='\"$NSW/native-flag-names.txt\"'"
+  SRC=$SW/source; ls "$SRC"/*.cpp | FORCE=1 objects port$EMU $j ${EMU:+-DWITCHBREW_EMULATOR} -I"$NSW/source" "-DFLAG_NAMES_FILE='\"$NSW/native-flag-names.txt\"'"
   link "$W/$OUT.elf" "$W/obj/port$EMU"/*.o
   nacptool --create Witchbrew witchbrew "$(cat "$ROOT/VERSION")" "$W/witchbrew.nacp"
   elf2nro "$W/$OUT.elf" "$W/$OUT.nro" --nacp="$W/witchbrew.nacp"
@@ -192,10 +192,10 @@ link() {  # out objects...
 # The port's own objects under a model of Horizon's kernel; see tests/horizon.py.
 check() {
   pip install -q unicorn capstone lief
-  local T=$SW/tests R=$W/test-root m; mkdir -p "$R"/switch/cordial/{lib,data/files}
-  mcc -c "$T/test_main.c" -o "$W/obj/test_main$EMU.o" -std=gnu17 -O1 ${EMU:+-DCORDIAL_EMULATOR}
+  local T=$SW/tests R=$W/test-root m; mkdir -p "$R"/switch/witchbrew/{lib,data/files}
+  mcc -c "$T/test_main.c" -o "$W/obj/test_main$EMU.o" -std=gnu17 -O1 ${EMU:+-DWITCHBREW_EMULATOR}
   mc++ -c "$T/throws.cpp" -o "$W/obj/throws.o" -D_GNU_SOURCE -std=c++17 -include exception -O1 -w -fexceptions
-  rm -f "$R"/switch/cordial/data/secure/*; mkdir -p "$R/switch/cordial/data/secure"
+  rm -f "$R"/switch/witchbrew/data/secure/*; mkdir -p "$R/switch/witchbrew/data/secure"
   link "$W/test$EMU.elf" "$W"/obj/{test_main$EMU,throws}.o ${EMU:+--wrap=sendto --wrap=recvfrom --wrap=poll --wrap=setsockopt} \
     $(ls "$W/obj/port$EMU"/*.o | grep -v '/main.c.o\|/start.cpp.o')
   "$Z/zig" clang --target=aarch64-linux-android29 -O1 -fPIC -fvisibility=hidden -fstack-protector-all -mno-outline-atomics -ffreestanding \
@@ -206,8 +206,8 @@ check() {
   for m in "${modes[@]}"; do
     set -- $m; say "test: mode $1, $2 relocations ${3:-}"
     "$Z/zig" ld.lld -m aarch64linux -shared -soname libengine.so --hash-style=gnu --pack-dyn-relocs=$2 -z relro -z now --eh-frame-hdr \
-      --unresolved-symbols=ignore-all "$W/obj/engine.o" -o "$R/switch/cordial/lib/libengine.so"
-    echo $1 > "$R/switch/cordial/mode"
+      --unresolved-symbols=ignore-all "$W/obj/engine.o" -o "$R/switch/witchbrew/lib/libengine.so"
+    echo $1 > "$R/switch/witchbrew/mode"
     python "$T/horizon.py" "$W/test$EMU.elf" --root "$R" --limit ${EMU:+1}200 --blocks 600 ${3:-} ${EMU:+--heap 48}
   done
 }

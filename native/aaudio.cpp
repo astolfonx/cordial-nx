@@ -9,7 +9,7 @@
 // **Once FMOD has been told AAudio exists, there is no way back**: if every
 // `openStream` then fails it abandons audio altogether, with no fallback to Java
 // or OpenSL ES. `supportsAAudio()` therefore checks the host backend first, and
-// `CORDIAL_AUDIO=java` is the rollback.
+// `WITCHBREW_AUDIO=java` is the rollback.
 //
 // The engine's 25 `AAudio*` names are listed in docs/analysis/aaudio-contract.md.
 // The absences shape this file:
@@ -36,7 +36,7 @@
 #include "aaudio.h"
 #include "aaudio_input_callback.h"
 #include "pipewire_backend.h"
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 #include <memory>
 #include <mutex>
@@ -112,7 +112,7 @@ using AAudioStream_errorCallback = void (*)(AAudioStream* stream, void* userData
 
 // ------------------------------------------------------------ backend choice
 
-/// What `CORDIAL_AUDIO` selected, decided once and logged once.
+/// What `WITCHBREW_AUDIO` selected, decided once and logged once.
 ///
 /// The variable did not exist before this file. It was described in
 /// conversation as the intended design, then tried on a live run where
@@ -122,7 +122,7 @@ using AAudioStream_errorCallback = void (*)(AAudioStream* stream, void* userData
 enum class Backend {
     /// FMOD's Java `org.fmod.AudioDevice` path. Was the default until AAudio
     /// had been measured against it; now the fallback, reachable with
-    /// `CORDIAL_AUDIO=java`, and still the path a host with no PipeWire takes
+    /// `WITCHBREW_AUDIO=java`, and still the path a host with no PipeWire takes
     /// because `supportsAAudio()` answers false there whatever this says.
     Java,
     /// AAudio over PipeWire: this file, wired all the way through. **The
@@ -151,25 +151,25 @@ Backend parse_backend(const char* value) {
     if (std::strcmp(value, "java") == 0) return Backend::Java;
     // Falls back to the default rather than to `java`, so that a typo does not
     // quietly select a different backend from the one an untyped run gets.
-    cordial_logf(CORDIAL_LOG_WARN, "audio",
-        "CORDIAL_AUDIO=%s is not a backend I know "
+    witchbrew_logf(WITCHBREW_LOG_WARN, "audio",
+        "WITCHBREW_AUDIO=%s is not a backend I know "
         "(java, aaudio, aaudio-refuse); using aaudio, the default.", value);
     return Backend::AAudio;
 }
 
 Backend selected_backend() {
     static const Backend backend = [] {
-        Backend b = parse_backend(std::getenv("CORDIAL_AUDIO"));
+        Backend b = parse_backend(std::getenv("WITCHBREW_AUDIO"));
         const char* name = b == Backend::AAudio          ? "aaudio"
                             : b == Backend::AAudioRefuse ? "aaudio-refuse"
                                                           : "java";
-        cordial_logf(CORDIAL_LOG_INFO, "audio",
-            "audio backend: %s (CORDIAL_AUDIO=%s). %s", name,
-            std::getenv("CORDIAL_AUDIO") ? std::getenv("CORDIAL_AUDIO") : "unset",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
+            "audio backend: %s (WITCHBREW_AUDIO=%s). %s", name,
+            std::getenv("WITCHBREW_AUDIO") ? std::getenv("WITCHBREW_AUDIO") : "unset",
             b == Backend::Java
                 ? "libaaudio.so is not registered and org.fmod.FMOD.supportsAAudio() reports "
                   "false, so FMOD takes its Java AudioDevice path. This is the explicit "
-                  "rollback; unset CORDIAL_AUDIO selects AAudio."
+                  "rollback; unset WITCHBREW_AUDIO selects AAudio."
                 : b == Backend::AAudio
                       ? "libaaudio.so is registered and supportsAAudio() reports true; streams "
                         "open against the host audio backend named on the `host backend:` "
@@ -231,7 +231,7 @@ struct Stream {
     /// The host backend, behind ADR-023's seam rather than named here. This
     /// was a `CallbackStream` by value, which is what left no room for a
     /// second backend: every call site below said "PipeWire" by holding one.
-    std::unique_ptr<cordial::audio::OutputStream> pw = cordial::audio::make_output_stream();
+    std::unique_ptr<witchbrew::audio::OutputStream> pw = witchbrew::audio::make_output_stream();
 
     /// **Input only, and it holds no PipeWire resource until `requestStart`.**
     ///
@@ -243,7 +243,7 @@ struct Stream {
     /// application to see. `requestStart` opens it, `requestPause`,
     /// `requestStop` and `close` all destroy it, and so does this object's
     /// own destructor on every failure path in `openStream`.
-    cordial::audio::CaptureStream capture;
+    witchbrew::audio::CaptureStream capture;
 
     /// Serialises capture open/close/is_open across the callback exit hook and
     /// external lifecycle calls. It is never held while joining the callback
@@ -254,7 +254,7 @@ struct Stream {
     /// thread. It is idle until `requestStart`, cancelled and joined by every
     /// external pause/stop/close, and allowed to cancel itself without joining
     /// when those calls are re-entered from the engine callback.
-    cordial::audio::InputCallbackDriver input_callback;
+    witchbrew::audio::InputCallbackDriver input_callback;
 
     /// Serialises external input lifecycle calls. Callback-thread lifecycle
     /// calls never take it: an external stop may hold it while joining that
@@ -290,7 +290,7 @@ struct Stream {
     std::atomic<unsigned long> callback_thread{0};
 
     /// Reported by `AAudioStream_getXRunCount`. See the comment there: this
-    /// counts what Cordial can honestly see, which is not what Android counts.
+    /// counts what Witchbrew can honestly see, which is not what Android counts.
     std::atomic<int32_t> xruns{0};
 
     // `audio` trace bookkeeping only. Output callbacks and each input
@@ -350,10 +350,10 @@ const char* format_name(aaudio_format_t f) {
     }
 }
 
-/// `CORDIAL_LOG=audio=trace` only. Off, this is one bool load per cycle: the
+/// `WITCHBREW_LOG=audio=trace` only. Off, this is one bool load per cycle: the
 /// filter is asked once, on the first callback, which is after `main`.
 bool trace_audio_enabled() {
-    static const bool enabled = cordial_log_enabled(CORDIAL_LOG_TRACE, "audio");
+    static const bool enabled = witchbrew_log_enabled(WITCHBREW_LOG_TRACE, "audio");
     return enabled;
 }
 
@@ -415,7 +415,7 @@ float buffer_peak(const void* data, uint32_t frames, uint32_t channels, uint32_t
 ///
 /// **Realtime.** With the trace off this is two relaxed atomic stores and the
 /// engine's own callback: no lock, no allocation, no log. With
-/// `CORDIAL_LOG=audio=trace` it also scans the buffer for a peak and prints a
+/// `WITCHBREW_LOG=audio=trace` it also scans the buffer for a peak and prints a
 /// line a second, which breaks that rule deliberately and only when asked —
 /// the same bargain `PlaybackStream::process` already strikes with the same
 /// target, and the reason it is a switch rather than a default.
@@ -448,7 +448,7 @@ bool fill_from_engine(void* dst, uint32_t frames, void* user) {
             // The counts are the stream's totals; the peak and the slowest
             // callback are this second's. This line used to say all of it
             // was "since the last line", which was true of the peak only.
-            cordial_logf(CORDIAL_LOG_TRACE, "audio",
+            witchbrew_logf(WITCHBREW_LOG_TRACE, "audio",
                 "audio trace: %llu callback(s), %llu frame(s), "
                 "%llu non-silent, %llu silence-filled cycle(s) in total; peak %.4f of full "
                 "scale, slowest callback %.2f ms (a %u-frame burst is %.2f ms) since the "
@@ -509,12 +509,12 @@ bool input_capture_is_open(Stream* s) {
 
 bool open_input_capture(Stream* s) {
     std::lock_guard<std::mutex> lifecycle(s->capture_lifecycle);
-    // Empty unless the user chose a microphone (`CORDIAL_AUDIO_SOURCE`), and
+    // Empty unless the user chose a microphone (`WITCHBREW_AUDIO_SOURCE`), and
     // empty is PipeWire's own default as before. The lookup only walks the
     // registry; it opens nothing.
     return s->capture.open(kCaptureRate, kCaptureChannels,
-                           cordial::audio::resolve_input_target(
-                               cordial::audio::configured_input_device()));
+                           witchbrew::audio::resolve_input_target(
+                               witchbrew::audio::configured_input_device()));
 }
 
 void close_input_capture(Stream* s) {
@@ -533,7 +533,7 @@ bool disconnect_failed_input(Stream* s) {
         s->input_callback.cancel();
         close_input_capture(s);
         s->read_residue_len = 0;
-        cordial_logf(CORDIAL_LOG_ERROR, "audio",
+        witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
             "capture backend disconnected; microphone closed "
             "and input stream moved to DISCONNECTED.");
         if (s->error_callback) {
@@ -554,7 +554,7 @@ void trace_capture_delivery(Stream* s, const void* data, uint32_t frames) {
     auto now = std::chrono::steady_clock::now();
     if (now - s->trace_last >= std::chrono::seconds(1)) {
         s->trace_last = now;
-        cordial_logf(CORDIAL_LOG_TRACE, "audio",
+        witchbrew_logf(WITCHBREW_LOG_TRACE, "audio",
             "capture trace: %llu delivery(s), %llu frame(s), peak "
             "%.4f of full scale, %llu frame(s) dropped by the ring in total",
             static_cast<unsigned long long>(s->trace_cycles),
@@ -576,7 +576,7 @@ bool deliver_input_callback(void* data, uint32_t frames, void* user) {
     s->callback_thread.store(static_cast<unsigned long>(pthread_self()),
                              std::memory_order_relaxed);
     trace_capture_delivery(s, data, frames);
-    if (cordial::audio::voice_muted().load(std::memory_order_relaxed)) {
+    if (witchbrew::audio::voice_muted().load(std::memory_order_relaxed)) {
         std::memset(data, 0, static_cast<size_t>(frames) * kCaptureBytesPerFrame);
     }
 
@@ -596,7 +596,7 @@ void input_callback_exited(bool callback_stopped, void* user) {
     auto* s = static_cast<Stream*>(user);
     close_input_capture(s);
     if (callback_stopped) {
-        cordial_logf(CORDIAL_LOG_INFO, "audio",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
             "input data callback returned "
             "AAUDIO_CALLBACK_RESULT_STOP; capture stream destroyed and recording stopped.");
     }
@@ -616,7 +616,7 @@ aaudio_result_t open_input_stream(const Builder& b, AAudioStream** streamOut) {
     // its recording buffers out against `getFormat` and a wrong answer there
     // is noise rather than an error.
     if (b.format != AAUDIO_FORMAT_UNSPECIFIED && b.format != AAUDIO_FORMAT_PCM_I16) {
-        cordial_logf(CORDIAL_LOG_ERROR, "audio",
+        witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
             "refusing an input stream asking for %s: the PipeWire "
             "capture path negotiates PCM_I16 and nothing else. Refusing costs recording; "
             "answering with I16 anyway would cost it audibly and silently.",
@@ -634,7 +634,7 @@ aaudio_result_t open_input_stream(const Builder& b, AAudioStream** streamOut) {
     s->format = AAUDIO_FORMAT_PCM_I16;
     s->state.store(AAUDIO_STREAM_STATE_OPEN, std::memory_order_relaxed);
 
-    cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+    witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
         "input stream opened: will report %u Hz, %u channel(s), "
         "%s, %u frames per burst, delivery=%s. **No microphone is open yet** — the capture stream is "
         "created by requestStart and destroyed by requestPause, requestStop and close, so "
@@ -651,7 +651,7 @@ aaudio_result_t open_input_stream(const Builder& b, AAudioStream** streamOut) {
 
 // --------------------------------------------------------------- entry points
 //
-// Exported through `cordial_aaudio_symbols` below rather than as real ELF
+// Exported through `witchbrew_aaudio_symbols` below rather than as real ELF
 // exports: nothing on the host links `libaaudio.so`, the guest reaches it
 // through the bionic linker's virtual-library table, and keeping these
 // internal means the host's own dynamic symbol table gains no `AAudio*` names
@@ -731,7 +731,7 @@ static aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder* build
     auto* b = reinterpret_cast<Builder*>(builder);
     *streamOut = nullptr;
 
-    cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+    witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
         "openStream requested: direction=%s format=%s "
         "bufferCapacity=%d performanceMode=%d usage=%d inputPreset=%d dataCallback=%s "
         "errorCallback=%s",
@@ -740,8 +740,8 @@ static aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder* build
         b->data_callback ? "yes" : "no", b->error_callback ? "yes" : "no");
 
     if (selected_backend() == Backend::AAudioRefuse) {
-        cordial_logf(CORDIAL_LOG_INFO, "audio",
-            "CONTROL RUN (CORDIAL_AUDIO=aaudio-refuse): reporting "
+        witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
+            "CONTROL RUN (WITCHBREW_AUDIO=aaudio-refuse): reporting "
             "AAUDIO_ERROR_UNAVAILABLE so that what FMOD does next can be read off the log.");
         return AAUDIO_ERROR_UNAVAILABLE;
     }
@@ -749,13 +749,13 @@ static aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder* build
     uint32_t bits = 0;
     bool is_float = false;
     if (!format_to_bits(b->format, bits, is_float)) {
-        cordial_logf(CORDIAL_LOG_ERROR, "audio",
+        witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
             "no PipeWire equivalent for aaudio_format_t %d; "
             "refusing rather than substituting a nearby format.", b->format);
         return AAUDIO_ERROR_ILLEGAL_ARGUMENT;
     }
 
-    if (!cordial::audio::host_backend_available()) {
+    if (!witchbrew::audio::host_backend_available()) {
         // Should be unreachable: `org.fmod.FMOD.supportsAAudio()` in
         // `audio_classes.cpp` asks the same question first and answers false
         // when there is no session, precisely so that FMOD never gets here.
@@ -763,7 +763,7 @@ static aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder* build
         // control run on 2026-08-22 showed FMOD abandoning audio outright
         // rather than falling back — so the one place that could still
         // produce it should say what it cost.
-        cordial_logf(CORDIAL_LOG_ERROR, "audio",
+        witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
             "no audio backend reachable, and FMOD has already "
             "committed to AAudio; there will be no audio this run and no fallback. This "
             "means supportsAAudio() said yes and the backend went away between then and "
@@ -790,15 +790,15 @@ static aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder* build
     // 25 symbols this build dlsyms, so nothing on this path will ever be asked
     // for a particular output and the choice has to arrive from outside the
     // engine entirely. See `docs/analysis/aaudio-contract.md`.
-    if (!s->pw->open(bits, is_float, "Cordial (Roblox via AAudio)",
-                    cordial::audio::configured_output_device().c_str(), &fill_from_engine, s)) {
+    if (!s->pw->open(bits, is_float, "Witchbrew (Roblox via AAudio)",
+                    witchbrew::audio::configured_output_device().c_str(), &fill_from_engine, s)) {
         delete s;
         return AAUDIO_ERROR_UNAVAILABLE;
     }
 
     s->format = bits_to_format(s->pw->sample_bits(), s->pw->sample_is_float());
     if (s->format == AAUDIO_FORMAT_INVALID) {
-        cordial_logf(CORDIAL_LOG_ERROR, "audio",
+        witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
             "PipeWire negotiated a %u-bit %s format with no "
             "aaudio_format_t to describe it; refusing rather than reporting a format the "
             "engine would lay its mixer out against wrongly.",
@@ -807,7 +807,7 @@ static aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder* build
         return AAUDIO_ERROR_UNAVAILABLE;
     }
 
-    cordial_logf(CORDIAL_LOG_INFO, "audio",
+    witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
         "openStream ok: PipeWire negotiated %u Hz, %u channel(s), "
         "%s, %u frames per burst. Requested format was %s; rate and channel count were left "
         "for PipeWire to choose, which is why nothing resamples.",
@@ -823,7 +823,7 @@ static aaudio_result_t AAudioStream_close(AAudioStream* stream) {
     auto* s = reinterpret_cast<Stream*>(stream);
     if (s->direction == AAUDIO_DIRECTION_INPUT) {
         if (s->input_callback.is_callback_thread()) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "AAudioStream_close called from inside the input "
                 "data callback; refusing (AAudio requires another thread for close) rather "
                 "than deleting the callback's stream underneath it.");
@@ -839,10 +839,10 @@ static aaudio_result_t AAudioStream_close(AAudioStream* stream) {
             close_input_capture(s);
             s->input_callback.join();
         }
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
             "input stream closed; %u capture stream(s) still "
-            "open across Cordial (must be 0 unless something else is recording).",
-            cordial::audio::active_capture_streams());
+            "open across Witchbrew (must be 0 unless something else is recording).",
+            witchbrew::audio::active_capture_streams());
         // The lifecycle guard must be gone before this destroys its mutex.
         delete s;
         return AAUDIO_OK;
@@ -851,7 +851,7 @@ static aaudio_result_t AAudioStream_close(AAudioStream* stream) {
         // Would take PipeWire's loop lock from the loop thread itself, which
         // is a plain mutex and would hang the graph. AAudio documents that
         // this is not allowed; refusing keeps the bug visible.
-        cordial_logf(CORDIAL_LOG_ERROR, "audio",
+        witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
             "AAudioStream_close called from inside the data "
             "callback; refusing (AAudio requires another thread for this) rather than "
             "deadlocking PipeWire's loop.");
@@ -859,7 +859,7 @@ static aaudio_result_t AAudioStream_close(AAudioStream* stream) {
     }
     s->pw->close();
     s->state.store(AAUDIO_STREAM_STATE_CLOSED, std::memory_order_relaxed);
-    cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+    witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
         "stream closed after %llu silence-filled cycle(s).",
         static_cast<unsigned long long>(s->pw->silence_cycles()));
     delete s;
@@ -912,7 +912,7 @@ static aaudio_result_t AAudioStream_requestStart(AAudioStream* stream) {
             // not hold, which is the "stub that lies" AGENTS.md is about.
             close_input_capture(s);
             s->state.store(AAUDIO_STREAM_STATE_STOPPED, std::memory_order_relaxed);
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "requestStart could not open a capture stream; "
                 "staying stopped with no microphone open rather than reporting a recording "
                 "that is not happening.");
@@ -930,7 +930,7 @@ static aaudio_result_t AAudioStream_requestStart(AAudioStream* stream) {
                                      &input_callback_exited, s)) {
             s->state.store(AAUDIO_STREAM_STATE_STOPPED, std::memory_order_relaxed);
             close_input_capture(s);
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "requestStart could not start the input callback "
                 "consumer; staying stopped with no microphone open.");
             return AAUDIO_ERROR_UNAVAILABLE;
@@ -953,7 +953,7 @@ static aaudio_result_t AAudioStream_requestStart(AAudioStream* stream) {
 /// which costs nothing anybody can see. For input the equivalent would be a
 /// `pw_stream` left in the graph with the samples thrown away — the desktop's
 /// microphone indicator still lit, every other application still seeing
-/// Cordial holding the capture device, and no way for a user to tell it from
+/// Witchbrew holding the capture device, and no way for a user to tell it from
 /// recording. So an input pause destroys the stream, the same as a stop, and
 /// a later `requestStart` opens a fresh one.
 static void stop_capture(Stream* s, aaudio_stream_state_t to) {
@@ -969,11 +969,11 @@ static void stop_capture(Stream* s, aaudio_stream_state_t to) {
     close_input_capture(s);
     s->read_residue_len = 0;
     if (was_started) {
-        cordial_logf(CORDIAL_LOG_INFO, "audio",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
             "recording %s: capture stream destroyed, not "
-            "deactivated. %u capture stream(s) still open across Cordial.",
+            "deactivated. %u capture stream(s) still open across Witchbrew.",
             to == AAUDIO_STREAM_STATE_PAUSED ? "paused" : "stopped",
-            cordial::audio::active_capture_streams());
+            witchbrew::audio::active_capture_streams());
     }
     if (s->data_callback && !s->input_callback.is_callback_thread()) {
         s->input_callback.join();
@@ -1079,7 +1079,7 @@ static aaudio_result_t AAudioStream_setBufferSizeInFrames(AAudioStream* stream,
     if (!stream) return AAUDIO_ERROR_NULL;
     int32_t actual = AAudioStream_getBufferCapacityInFrames(stream);
     if (numFrames != actual) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
             "setBufferSizeInFrames(%d) -> %d: on output the buffer "
             "is PipeWire's quantum with nothing between it and the engine to resize, and on "
             "input it is CaptureStream's ring, which is sized in one place.",
@@ -1093,7 +1093,7 @@ static aaudio_result_t AAudioStream_setBufferSizeInFrames(AAudioStream* stream,
 /// is only the cycles filled with silence while running. **A zero is not evidence
 /// of a clean run**; use `pw-top`'s ERR column.
 ///
-/// For input the number is real: the ring is Cordial's own, so
+/// For input the number is real: the ring is Witchbrew's own, so
 /// `CaptureStream::dropped_bytes` counts samples a slow reader lost. A zero there
 /// still says nothing about the server side.
 static int32_t AAudioStream_getXRunCount(AAudioStream* stream) {
@@ -1122,7 +1122,7 @@ static aaudio_result_t AAudioStream_read(AAudioStream* stream, void* buffer, int
         static bool warned = false;
         if (!warned) {
             warned = true;
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "AAudioStream_read on an output stream; reporting "
                 "AAUDIO_ERROR_UNIMPLEMENTED.");
         }
@@ -1185,7 +1185,7 @@ static aaudio_result_t AAudioStream_read(AAudioStream* stream, void* buffer, int
 
     // After the trace, so the trace still says whether the microphone itself
     // is delivering sound while Roblox has it muted.
-    if (cordial::audio::voice_muted().load(std::memory_order_relaxed)) {
+    if (witchbrew::audio::voice_muted().load(std::memory_order_relaxed)) {
         std::memset(dst, 0, static_cast<size_t>(frames) * bpf);
     }
 
@@ -1194,12 +1194,12 @@ static aaudio_result_t AAudioStream_read(AAudioStream* stream, void* buffer, int
 
 // ------------------------------------------------------------- symbol table
 
-struct CordialAAudioSymbol {
+struct WitchbrewAAudioSymbol {
     const char* name;
     void* address;
 };
 
-static const CordialAAudioSymbol kSymbols[] = {
+static const WitchbrewAAudioSymbol kSymbols[] = {
     {"AAudio_createStreamBuilder", reinterpret_cast<void*>(&AAudio_createStreamBuilder)},
     {"AAudioStreamBuilder_delete", reinterpret_cast<void*>(&AAudioStreamBuilder_delete)},
     {"AAudioStreamBuilder_openStream", reinterpret_cast<void*>(&AAudioStreamBuilder_openStream)},
@@ -1235,57 +1235,57 @@ static const CordialAAudioSymbol kSymbols[] = {
      reinterpret_cast<void*>(&AAudioStream_setBufferSizeInFrames)},
 };
 
-const CordialAAudioSymbol* cordial_aaudio_symbols(size_t* count) {
+const WitchbrewAAudioSymbol* witchbrew_aaudio_symbols(size_t* count) {
     if (count) *count = sizeof(kSymbols) / sizeof(kSymbols[0]);
     return kSymbols;
 }
 
-int cordial_audio_backend_is_aaudio(void) {
+int witchbrew_audio_backend_is_aaudio(void) {
     return selected_backend() == Backend::Java ? 0 : 1;
 }
 
-void cordial_audio_backend_announce(void) {
+void witchbrew_audio_backend_announce(void) {
     (void)selected_backend();
     // **Said out loud, because `pipewire_backend.h` has claimed for some time
     // that it was and it never was.** A user on 2026-08-27 set
-    // `CORDIAL_AUDIO_HOST=oss`, got "no audio", and had no way to tell whether
+    // `WITCHBREW_AUDIO_HOST=oss`, got "no audio", and had no way to tell whether
     // their variable had been seen -- it had not, and one line here would have
     // said so in ten seconds rather than costing a diagnosis.
     //
     // Both names, because they answer different questions: what was asked for,
     // and what is actually there. When nobody asked, the first reads `auto` and
     // the second is the probe's answer.
-    const char* asked = cordial::audio::host_backend_name();
-    const char* got = cordial::audio::effective_backend_name();
+    const char* asked = witchbrew::audio::host_backend_name();
+    const char* got = witchbrew::audio::effective_backend_name();
     // **One verdict, after every backend has been asked.** Each probe used to
     // print its own failure as an error, so a PulseAudio-only machine logged
     // "no PipeWire session reachable ... no audio output" directly above a
     // working "host backend: pulse" (#104), and a machine where nothing
     // answered logged "host backend: pipewire", which named the backend that had
     // just failed. Nothing answering is now said as that, with what to check.
-    if (!cordial::audio::host_backend_available()) {
+    if (!witchbrew::audio::host_backend_available()) {
         if (std::strcmp(asked, "auto") == 0) {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                 "host backend: none. No sound server answered "
                 "(asked PipeWire, PulseAudio, ALSA and OSS), so there will be no sound. "
                 "Check that PipeWire or PulseAudio is running for this user and that "
-                "XDG_RUNTIME_DIR points at its socket; `cordial --doctor` shows what it "
+                "XDG_RUNTIME_DIR points at its socket; `witchbrew --doctor` shows what it "
                 "can reach. PipeWire is asked again the next time sound is wanted.");
         } else {
-            cordial_logf(CORDIAL_LOG_ERROR, "audio",
-                "host backend: none. CORDIAL_AUDIO_HOST=%s was "
+            witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
+                "host backend: none. WITCHBREW_AUDIO_HOST=%s was "
                 "asked for and did not answer, so there will be no sound. Unset it to let "
-                "Cordial try every backend, or check that it is running for this user and "
+                "Witchbrew try every backend, or check that it is running for this user and "
                 "that XDG_RUNTIME_DIR points at its socket.",
                 asked);
         }
         return;
     }
     if (std::strcmp(asked, got) == 0) {
-        cordial_logf(CORDIAL_LOG_INFO, "audio", "host backend: %s", got);
+        witchbrew_logf(WITCHBREW_LOG_INFO, "audio", "host backend: %s", got);
     } else {
-        cordial_logf(CORDIAL_LOG_INFO, "audio",
-            "host backend: %s (CORDIAL_AUDIO_HOST=%s)",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
+            "host backend: %s (WITCHBREW_AUDIO_HOST=%s)",
             got, asked);
     }
 }

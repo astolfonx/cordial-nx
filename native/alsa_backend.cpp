@@ -7,12 +7,12 @@
 // - **The burst is the real period size**, since FMOD sizes itself from `getFramesPerBurst`.
 // - **No mutex on `snd_pcm_t*`.** The writer owns the handle for its whole life; `close` asks it to stop with an atomic, joins, and only then frees. A shared mutex here is an AB-BA deadlock.
 //
-// An empty `CORDIAL_AUDIO_SINK` does not follow the default sink here: ALSA
+// An empty `WITCHBREW_AUDIO_SINK` does not follow the default sink here: ALSA
 // resolves `default` once, at `snd_pcm_open`. A PipeWire `node.name` is not a PCM
 // name either.
 
 #include "pipewire_backend.h"
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 #include <atomic>
 #include <cstdio>
@@ -21,12 +21,12 @@
 #include <thread>
 #include <vector>
 
-#ifdef CORDIAL_HAVE_ALSA
+#ifdef WITCHBREW_HAVE_ALSA
 
 #include <alsa/asoundlib.h>
 #include <dlfcn.h>
 
-namespace cordial::audio {
+namespace witchbrew::audio {
 namespace {
 
 /// Everything this file calls in `libasound`, resolved once.
@@ -63,7 +63,7 @@ const Alsa* alsa() {
     static const Alsa* table = [] () -> const Alsa* {
         void* lib = ::dlopen("libasound.so.2", RTLD_LAZY | RTLD_LOCAL);
         if (!lib) {
-            cordial_logf(CORDIAL_LOG_INFO, "audio",
+            witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
                 "libasound.so.2 is not on this machine; the ALSA "
                 "backend is unavailable.");
             return nullptr;
@@ -73,7 +73,7 @@ const Alsa* alsa() {
         auto need = [&] (auto& slot, const char* name) {
             void* sym = ::dlsym(lib, name);
             if (!sym) {
-                cordial_logf(CORDIAL_LOG_ERROR, "audio",
+                witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                     "libasound.so.2 has no %s; refusing to use a "
                     "half-resolved backend.", name);
                 ok = false;
@@ -181,7 +181,7 @@ void AlsaStream::writer() {
             // it is neither, which is the only case worth reporting.
             int err = a->recover(pcm_, static_cast<int>(wrote), 1 /* silent */);
             if (err < 0) {
-                cordial_logf(CORDIAL_LOG_ERROR, "audio",
+                witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                     "write failed and could not recover: %s; the "
                     "stream is stopping.", a->strerror(err));
                 return;
@@ -205,7 +205,7 @@ bool AlsaStream::open(uint32_t, bool, const char*, const char* target_node_name,
     const char* device = (target_node_name && target_node_name[0]) ? target_node_name : "default";
     int err = a->open(&pcm_, device, SND_PCM_STREAM_PLAYBACK, 0);
     if (err < 0) {
-        cordial_logf(CORDIAL_LOG_INFO, "audio",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
             "could not open PCM \"%s\": %s; this backend is "
             "unavailable for this run.", device, a->strerror(err));
         pcm_ = nullptr;
@@ -244,7 +244,7 @@ bool AlsaStream::open(uint32_t, bool, const char*, const char* target_node_name,
     a->hw_params_free(params);
 
     if (!ok || rate_ == 0 || channels_ == 0 || period_ == 0) {
-        cordial_logf(CORDIAL_LOG_ERROR, "audio",
+        witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
             "\"%s\" would not take float32 interleaved at any rate "
             "this backend can offer.", device);
         close();
@@ -258,7 +258,7 @@ bool AlsaStream::open(uint32_t, bool, const char*, const char* target_node_name,
     quit_.store(false, std::memory_order_relaxed);
     thread_ = std::thread([this] { writer(); });
 
-    cordial_logf(CORDIAL_LOG_INFO, "audio",
+    witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
         "opened %u Hz, %u channel(s), PCM_FLOAT, %u frames per "
         "period, on \"%s\". Rate and channels are what the device granted, not what was "
         "asked for.", rate_, channels_, period_, device);
@@ -307,17 +307,17 @@ bool alsa_available() {
 
 std::unique_ptr<OutputStream> make_alsa_stream() { return std::make_unique<AlsaStream>(); }
 
-} // namespace cordial::audio
+} // namespace witchbrew::audio
 
-#else // !CORDIAL_HAVE_ALSA
+#else // !WITCHBREW_HAVE_ALSA
 
-namespace cordial::audio {
+namespace witchbrew::audio {
 
 // Built without alsa-lib-devel. Honest rather than absent, so the selector can
 // tell a run that asked for ALSA that it did not get it.
 bool alsa_available() { return false; }
 std::unique_ptr<OutputStream> make_alsa_stream() { return nullptr; }
 
-} // namespace cordial::audio
+} // namespace witchbrew::audio
 
-#endif // CORDIAL_HAVE_ALSA
+#endif // WITCHBREW_HAVE_ALSA

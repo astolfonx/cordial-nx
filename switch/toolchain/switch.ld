@@ -82,8 +82,8 @@ SECTIONS
 	.gnu_extab         : { *(.gnu_extab*) } : rodata
 	.exception_ranges  : { *(.exception_ranges .exception_ranges*) } :rodata
 
-	__cordial_eh_start = ADDR(.eh_frame);
-	__cordial_eh_end = ADDR(.eh_frame) + SIZEOF(.eh_frame);
+	__witchbrew_eh_start = ADDR(.eh_frame);
+	__witchbrew_eh_end = ADDR(.eh_frame) + SIZEOF(.eh_frame);
 	PROVIDE_HIDDEN( __eh_frame_hdr_start = ADDR(.eh_frame_hdr)                         );
 	PROVIDE_HIDDEN( __eh_frame_hdr_end   = ADDR(.eh_frame_hdr) + SIZEOF(.eh_frame_hdr) );
 

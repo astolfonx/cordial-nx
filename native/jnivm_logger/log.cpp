@@ -1,6 +1,6 @@
 #include "log.h"
 
-#include "../cordial_log.h"
+#include "../witchbrew_log.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -8,7 +8,7 @@
 #include <cstring>
 
 // `crate::unimplemented`'s C entry point. The codes match `Kind::from_code`.
-extern "C" void cordial_unimplemented_record(unsigned int kind, const char* detail);
+extern "C" void witchbrew_unimplemented_record(unsigned int kind, const char* detail);
 
 namespace {
 
@@ -28,7 +28,7 @@ constexpr const char* MARKER = "Constructed Unresolved symbol";
 // everything through keeps the behaviour the `#else` branch had, so turning the
 // logger on is not also a behaviour change nobody asked for.
 bool quiet() {
-    static const bool on = std::getenv("CORDIAL_JNI_QUIET") != nullptr;
+    static const bool on = std::getenv("WITCHBREW_JNI_QUIET") != nullptr;
     return on;
 }
 
@@ -50,7 +50,7 @@ void debug(const char*, const char* format, ...) {
 
     // The whole reason this file exists. The register logs it, once.
     if (strstr(line, MARKER) != nullptr) {
-        cordial_unimplemented_record(KIND_JNI, line);
+        witchbrew_unimplemented_record(KIND_JNI, line);
         return;
     }
 
@@ -59,7 +59,7 @@ void debug(const char*, const char* format, ...) {
         // the rest, such as an exception the engine goes on to catch, is
         // narration.
         const bool gap = strstr(line, "Unknown") != nullptr;
-        cordial_logf(gap ? CORDIAL_LOG_INFO : CORDIAL_LOG_DEBUG, "jni", "%s", line);
+        witchbrew_logf(gap ? WITCHBREW_LOG_INFO : WITCHBREW_LOG_DEBUG, "jni", "%s", line);
     }
 }
 

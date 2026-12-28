@@ -51,8 +51,8 @@ static void engine_main(void* arg) {
     Result rc = socketInitializeDefault();
     if (R_FAILED(rc)) logf_("no network: socketInitialize: %#x", rc);
 
-    Module* engine = module_load(CORDIAL_DIR "/lib/libroblox.so", import_lookup);
-    if (!engine) fatal_("Copy lib/arm64-v8a/libroblox.so from your own Roblox APK to " CORDIAL_DIR "/lib/");
+    Module* engine = module_load(WITCHBREW_DIR "/lib/libroblox.so", import_lookup);
+    if (!engine) fatal_("Copy lib/arm64-v8a/libroblox.so from your own Roblox APK to " WITCHBREW_DIR "/lib/");
     module_run_constructors(engine);
     uint64_t reserved, committed;
     vmem_stats(&reserved, &committed);

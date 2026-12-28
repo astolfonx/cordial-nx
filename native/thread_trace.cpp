@@ -2,14 +2,14 @@
 // and a trace of each when asked.
 //
 // On aarch64 bionic's `pthread_attr_t` is 56 bytes against glibc's 64, so
-// `cordial_pthread_attr_real` resolves `attr` to `pthread.rs`'s correctly sized
+// `witchbrew_pthread_attr_real` resolves `attr` to `pthread.rs`'s correctly sized
 // object before `::pthread_create`. On x86_64 the layouts agree.
 //
 // Every thread goes through `trampoline`, which gives it a signal stack: without
 // one a stack overflow cannot deliver its `SIGSEGV` and the process dies printing
 // nothing (ADR-078).
 //
-// With `CORDIAL_LOG=linker::threads=trace` it also logs the caller of
+// With `WITCHBREW_LOG=linker::threads=trace` it also logs the caller of
 // `pthread_create`, the start function and the new thread's tid, from inside the
 // new thread before it runs anything (docs/analysis/flag-init.md §29).
 
@@ -22,13 +22,13 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 namespace {
 
 bool g_trace = false;
 
-// libroblox.so is loaded by Cordial's own bionic linker, not the host
+// libroblox.so is loaded by Witchbrew's own bionic linker, not the host
 // dynamic loader, so the host's `dladdr` has never heard of it and cannot
 // resolve an address inside it. `/proc/self/maps` is the one place that
 // mapping is recorded regardless of which loader made it. Found once, on
@@ -121,7 +121,7 @@ void* trampoline(void* raw) {
         char start_s[64];
         format_addr(caller_s, sizeof caller_s, ctx->caller);
         format_addr(start_s, sizeof start_s, (uintptr_t)ctx->start_routine);
-        cordial_logf(CORDIAL_LOG_TRACE, "linker::threads", "tid=%ld spawned by caller=%s start_routine=%s",
+        witchbrew_logf(WITCHBREW_LOG_TRACE, "linker::threads", "tid=%ld spawned by caller=%s start_routine=%s",
                      tid, caller_s, start_s);
     }
     thread_local AlternateStack alternate_stack;
@@ -136,16 +136,16 @@ void* trampoline(void* raw) {
 } // namespace
 
 #if defined(__aarch64__)
-// Defined in crates/cordial-runtime/src/bionic/pthread.rs, aarch64 only —
-// see that file's own comment on `cordial_pthread_attr_real` for why this
+// Defined in crates/witchbrew-runtime/src/bionic/pthread.rs, aarch64 only —
+// see that file's own comment on `witchbrew_pthread_attr_real` for why this
 // call exists and what it would silently overrun without it.
-extern "C" const void* cordial_pthread_attr_real(const void* attr);
+extern "C" const void* witchbrew_pthread_attr_real(const void* attr);
 #endif
 
-extern "C" int cordial_pthread_create(pthread_t* thread, const pthread_attr_t* attr,
+extern "C" int witchbrew_pthread_create(pthread_t* thread, const pthread_attr_t* attr,
                                        void* (*start_routine)(void*), void* arg) {
 #if defined(__aarch64__)
-    attr = reinterpret_cast<const pthread_attr_t*>(cordial_pthread_attr_real(attr));
+    attr = reinterpret_cast<const pthread_attr_t*>(witchbrew_pthread_attr_real(attr));
 #endif
     // `__builtin_return_address(0)` reads the address `call` pushed for this
     // frame — a compiler-known fixed slot, not a walk of the frame-pointer
@@ -166,18 +166,18 @@ extern "C" int cordial_pthread_create(pthread_t* thread, const pthread_attr_t* a
 /// Turn on the thread-creation log, `linker::threads` -- see the file comment
 /// for why this is a separate target from `linker::paths` rather than folding
 /// into it.
-extern "C" void cordial_set_thread_trace(int on) {
+extern "C" void witchbrew_set_thread_trace(int on) {
     g_trace = on != 0;
 }
 
-extern "C" struct CordialThreadSymbol {
+extern "C" struct WitchbrewThreadSymbol {
     const char* name;
     void* addr;
 };
 
-extern "C" const CordialThreadSymbol* cordial_thread_symbols(size_t* count) {
-    static const CordialThreadSymbol table[] = {
-        {"pthread_create", (void*)&cordial_pthread_create},
+extern "C" const WitchbrewThreadSymbol* witchbrew_thread_symbols(size_t* count) {
+    static const WitchbrewThreadSymbol table[] = {
+        {"pthread_create", (void*)&witchbrew_pthread_create},
     };
     *count = sizeof(table) / sizeof(table[0]);
     return table;

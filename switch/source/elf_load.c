@@ -3,7 +3,7 @@
 // The segments are read into heap memory, relocated there against the address
 // they will run at, and then aliased to it with svcMapProcessCodeMemory. The
 // engine's bytes are relocated and called, never changed (ADR-001).
-#include "cordial.h"
+#include "witchbrew.h"
 #include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
@@ -144,7 +144,7 @@ void describe_address(uint64_t addr, char* out, size_t len) {
     Module* m = module_at(addr);
     if (m) snprintf(out, len, "%s+%#llx", m->name, (unsigned long long)(addr - m->base));
     else if (addr >= (uint64_t)__start__ && addr < (uint64_t)__end__)
-        snprintf(out, len, "cordial+%#llx", (unsigned long long)(addr - (uint64_t)__start__));
+        snprintf(out, len, "witchbrew+%#llx", (unsigned long long)(addr - (uint64_t)__start__));
     else snprintf(out, len, "%#llx", (unsigned long long)addr);
 }
 
@@ -516,7 +516,7 @@ fail:
 }
 
 void module_run_constructors(Module* m) {
-    static char* argv[] = {"cordial", NULL};
+    static char* argv[] = {"witchbrew", NULL};
     extern char** environ;
     typedef void (*Init)(int, char**, char**);
     if (m->init) ((Init)RUN(m, m->init))(1, argv, environ);

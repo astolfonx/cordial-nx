@@ -1,7 +1,7 @@
 // Driving AGDK `GameActivity` bring-up.
 //
 // On Android the platform calls `GameActivity.initializeNativeCode` from Java with
-// a real Activity behind it. Cordial has no Java, so it constructs the arguments
+// a real Activity behind it. Witchbrew has no Java, so it constructs the arguments
 // through libjnivm and calls the exported JNI native directly:
 //
 //     jlong Java_com_google_androidgamesdk_GameActivity_initializeNativeCode(
@@ -16,7 +16,7 @@
 #include <jnivm.h>
 
 #include "insets.h"
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 #include <atomic>
 #include <cstdio>
@@ -29,25 +29,25 @@
 #include <vector>
 
 /// One contact as it crosses the C ABI, mirrored on the Rust side as
-/// `cordial_linker_sys::game_activity::TouchContact`. The two definitions are
+/// `witchbrew_linker_sys::game_activity::TouchContact`. The two definitions are
 /// the same three words in the same order and have to stay that way.
 ///
-/// At file scope rather than inside `namespace cordial` because it appears in
+/// At file scope rather than inside `namespace witchbrew` because it appears in
 /// the signature of an `extern "C"` entry point at the bottom of this file, and
-/// an elaborated `struct CordialTouchContact` written there would silently
+/// an elaborated `struct WitchbrewTouchContact` written there would silently
 /// declare a *second*, unrelated type rather than referring to this one.
-struct CordialTouchContact {
+struct WitchbrewTouchContact {
     int id;
     float x, y;
 };
 
-namespace cordial {
+namespace witchbrew {
 std::shared_ptr<jnivm::Object> make_display_metrics(jnivm::ENV* env);
 /// Defined beside `Insets` in init_params.cpp. Declared rather than
 /// duplicated for the same reason make_display_metrics is: one class, one
 /// definition, and the insets the engine gets here are the same object the
 /// rest of the framework layer hands out.
-std::shared_ptr<Insets> cordial_make_zero_insets(jnivm::ENV* env);
+std::shared_ptr<Insets> witchbrew_make_zero_insets(jnivm::ENV* env);
 std::shared_ptr<jnivm::Object> make_resources(jnivm::ENV* env);
 void set_display_size(int width, int height);
 
@@ -63,7 +63,7 @@ BootstrapFn bootstrap_callback() { return g_bootstrap; }
 
 /// Convert a C++ object into a `jobject` the way libjnivm expects.
 ///
-/// A raw `cordial::to_jni(env, p)` looks right, since libjnivm represents a
+/// A raw `witchbrew::to_jni(env, p)` looks right, since libjnivm represents a
 /// `jobject` as its own `Object*`, but it skips two things `ToJNIType` does: it
 /// sets `obj->clazz` (without which every lookup on the object resolves against
 /// `FindClass("Invalid")`), and it parks the `shared_ptr` in the local frame,
@@ -101,7 +101,7 @@ public:
         return loader;
     }
 
-    /// Only classes Cordial registered with a C++ type. `GetClass` invents any
+    /// Only classes Witchbrew registered with a C++ type. `GetClass` invents any
     /// name it does not know, and an invented class answers every call with zero,
     /// so the rest throw as Java does: the engine then logs which class it missed.
     static std::shared_ptr<jnivm::Class> loadClass(ENV* env, Object*, std::shared_ptr<String> name) {
@@ -138,7 +138,7 @@ public:
 /// `android.content.res.AssetManager`
 ///
 /// Deliberately empty. The native side reaches assets through
-/// `AAssetManager_fromJava`, which Cordial answers with its single process-wide
+/// `AAssetManager_fromJava`, which Witchbrew answers with its single process-wide
 /// manager (see `android::asset`), so this object carries no state — it exists
 /// to satisfy `initializeNativeCode`'s signature.
 class AssetManager : public Object {
@@ -150,7 +150,7 @@ public:
 
 /// The `android.content.res.Configuration` handed to `initializeNativeCode`,
 /// defined in `init_params.cpp`. This file used to define its own empty
-/// `cordial::Configuration`: two layouts under one name, so the field reads
+/// `witchbrew::Configuration`: two layouts under one name, so the field reads
 /// registered for the full one ran off the end of the empty one.
 std::shared_ptr<Object> make_configuration(ENV* env);
 
@@ -166,19 +166,19 @@ public:
     // `setWindowFlags` for soft-input-mode-style window flags), and an
     // unresolved call here risks the same silent pending-exception hazard
     // `NativeTextBoxInfo`'s doc comment describes — resolving is the point,
-    // not what either does with its arguments, which Cordial has no window
+    // not what either does with its arguments, which Witchbrew has no window
     // manager flags or `EditorInfo` layout to apply.
     void setImeEditorInfoFields(ENV*, jint, jint, jint) {}
     void setWindowFlags(ENV*, jint, jint) {}
 
     /// `getWindowInsets(int)` and `getWaterfallInsets()`.
     ///
-    /// Every edge is zero, and that is the true answer: Cordial's window has no
+    /// Every edge is zero, and that is the true answer: Witchbrew's window has no
     /// status bar, navigation bar, cutout or gesture exclusion area. Unresolved,
     /// the engine gets a null it has to interpret. The mask argument is ignored
     /// because every inset family is zero.
     std::shared_ptr<Object> getWindowInsets(ENV* env, jint /*typeMask*/) {
-        return cordial_make_zero_insets(env);
+        return witchbrew_make_zero_insets(env);
     }
     /// **`Insets`, not `Object`, and the difference is whether it binds at
     /// all.** libjnivm derives the descriptor from this signature, so declaring
@@ -193,7 +193,7 @@ public:
     /// signature the dex says nothing about would be guessing at a contract
     /// rather than matching one.
     std::shared_ptr<Insets> getWaterfallInsets(ENV* env) {
-        return cordial_make_zero_insets(env);
+        return witchbrew_make_zero_insets(env);
     }
 
     /// `bootstrapTheApp()`: the app's startup, called by the engine from inside
@@ -205,14 +205,14 @@ public:
     /// `GameActivity` and libjnivm does not walk a superclass chain, so it is
     /// registered here.
     ///
-    /// The work belongs to Cordial's host side (the settings document and
+    /// The work belongs to Witchbrew's host side (the settings document and
     /// flag-name list), so this forwards to a callback installed before
     /// `initializeNativeCode`. With none installed it says so, because an
     /// unanswered bootstrap that looks answered is very hard to find.
     void bootstrapTheApp(ENV*) {
-        auto fn = cordial::bootstrap_callback();
+        auto fn = witchbrew::bootstrap_callback();
         if (!fn) {
-            cordial_logf(CORDIAL_LOG_WARN, "startup",
+            witchbrew_logf(WITCHBREW_LOG_WARN, "startup",
                     "bootstrapTheApp: no bootstrap installed; the engine "
                     "will report onFlagsFailed");
             return;
@@ -221,10 +221,10 @@ public:
     }
 
     /// Android copies the engine's cookies into the app's own store here.
-    /// Cordial's equivalent is saving the jar, so ask for that.
-    void syncCookiesFromEngine(ENV*) { cordial::sync_cookies(); }
+    /// Witchbrew's equivalent is saving the jar, so ask for that.
+    void syncCookiesFromEngine(ENV*) { witchbrew::sync_cookies(); }
 
-    /// Empty because Cordial has no upgrade key. What the engine does with one
+    /// Empty because Witchbrew has no upgrade key. What the engine does with one
     /// is not known.
     static std::shared_ptr<String> getAppUpgradeKey(ENV*, Class*) {
         return std::make_shared<String>("");
@@ -273,7 +273,7 @@ struct MotionPointer {
 /// `android.view.MotionEvent`, synthesised from a host pointer or touch event.
 ///
 /// `onTouchEventNative` takes the event's scalar fields as unpacked arguments
-/// (`cordial_game_activity_touch`, below). The per-pointer data (`getPointerId`,
+/// (`witchbrew_game_activity_touch`, below). The per-pointer data (`getPointerId`,
 /// `getToolType`, `getRawX`/`Y`, `getAxisValue`) is read back off this object by
 /// AGDK's `GameActivityMotionEvent_fromJava`, statically linked into libroblox.so.
 ///
@@ -312,7 +312,7 @@ public:
     // The wheel, in detents: +1 is one notch away from the user (or one notch
     // to the right), matching what `android.view.MotionEvent` documents for
     // AXIS_VSCROLL/AXIS_HSCROLL. Zero on every event that is not ACTION_SCROLL,
-    // which is all of them except the ones `cordial_game_activity_scroll`
+    // which is all of them except the ones `witchbrew_game_activity_scroll`
     // makes.
     jfloat vscroll = 0.0f, hscroll = 0.0f;
 
@@ -333,7 +333,7 @@ public:
 
     jint getPointerId(ENV*, jint index) { return at(index).id; }
     // One tool type for the whole event: every contact in a `MotionEvent` here
-    // comes from the same device, because Cordial builds one event per device
+    // comes from the same device, because Witchbrew builds one event per device
     // rather than merging a finger and a mouse into a single dispatch the way a
     // real Android InputReader could.
     jint getToolType(ENV*, jint) { return toolType; }
@@ -349,7 +349,7 @@ public:
     // Populating them without also sending ACTION_SCROLL would be the useless
     // half of the pair — an axis nothing asks about on an event that does not
     // say a wheel moved — so the two landed together, and the scroll path in
-    // `cordial_game_activity_scroll` is the only thing that sets them.
+    // `witchbrew_game_activity_scroll` is the only thing that sets them.
     jfloat getAxisValue(ENV*, jint axis, jint index) {
         if (axis == 0) return at(index).x;
         if (axis == 1) return at(index).y;
@@ -424,7 +424,7 @@ public:
     /// `action` arrives already packed: for `ACTION_POINTER_DOWN`/`_UP` Android
     /// carries the index of the contact the event is *about* in bits 8-15, and
     /// the caller in `android::input` is where that packing is done and tested.
-    static std::shared_ptr<MotionEvent> CreateTouch(ENV* env, const CordialTouchContact* contacts,
+    static std::shared_ptr<MotionEvent> CreateTouch(ENV* env, const WitchbrewTouchContact* contacts,
                                                     int count, jint action, jlong eventTime,
                                                     jlong downTime) {
         auto p = std::make_shared<MotionEvent>();
@@ -525,9 +525,9 @@ std::atomic<unsigned> g_ime_state_generation{0};
 std::atomic<int> g_ime_soft_keyboard_active{0};
 } // namespace
 
-extern "C" void cordial_ime_set_state(const char* text, int sel_start, int sel_end,
+extern "C" void witchbrew_ime_set_state(const char* text, int sel_start, int sel_end,
                                       int comp_start, int comp_end) {
-    cordial_logf(CORDIAL_LOG_TRACE, "input::text",
+    witchbrew_logf(WITCHBREW_LOG_TRACE, "input::text",
             "InputConnection.setState text=%zu bytes sel=[%d,%d) composing=[%d,%d)",
             text ? strlen(text) : 0, sel_start, sel_end, comp_start, comp_end);
     {
@@ -541,13 +541,13 @@ extern "C" void cordial_ime_set_state(const char* text, int sel_start, int sel_e
     g_ime_state_generation.fetch_add(1, std::memory_order_acq_rel);
 }
 
-extern "C" void cordial_ime_set_soft_keyboard_active(int active, int flags) {
-    cordial_logf(CORDIAL_LOG_TRACE, "input::text", "InputConnection.setSoftKeyboardActive(%d, flags=%d)", active, flags);
+extern "C" void witchbrew_ime_set_soft_keyboard_active(int active, int flags) {
+    witchbrew_logf(WITCHBREW_LOG_TRACE, "input::text", "InputConnection.setSoftKeyboardActive(%d, flags=%d)", active, flags);
     g_ime_soft_keyboard_active.store(active, std::memory_order_release);
 }
 
-extern "C" void cordial_ime_restart_input() {
-    cordial_logf(CORDIAL_LOG_TRACE, "input::text", "InputConnection.restartInput");
+extern "C" void witchbrew_ime_restart_input() {
+    witchbrew_logf(WITCHBREW_LOG_TRACE, "input::text", "InputConnection.restartInput");
     // `restartInput` means "forget whatever editing session was in progress",
     // which is exactly what bumping the generation without changing the
     // stored text achieves: the next read reseeds against the *next*
@@ -555,14 +555,14 @@ extern "C" void cordial_ime_restart_input() {
     g_ime_state_generation.fetch_add(1, std::memory_order_acq_rel);
 }
 
-/// Read-side, for `crates/cordial-linker-sys` to expose to `android::input`.
-extern "C" unsigned cordial_ime_state_generation() {
+/// Read-side, for `crates/witchbrew-linker-sys` to expose to `android::input`.
+extern "C" unsigned witchbrew_ime_state_generation() {
     return g_ime_state_generation.load(std::memory_order_acquire);
 }
-extern "C" int cordial_ime_soft_keyboard_active() {
+extern "C" int witchbrew_ime_soft_keyboard_active() {
     return g_ime_soft_keyboard_active.load(std::memory_order_acquire);
 }
-extern "C" int cordial_ime_state_text(char* buf, int n) {
+extern "C" int witchbrew_ime_state_text(char* buf, int n) {
     if (!buf || n <= 0) return 0;
     std::lock_guard<std::mutex> lock(g_ime_mutex);
     int len = static_cast<int>(g_ime_text.size());
@@ -571,7 +571,7 @@ extern "C" int cordial_ime_state_text(char* buf, int n) {
     buf[len] = '\0';
     return len;
 }
-extern "C" void cordial_ime_state_selection(int* start, int* end) {
+extern "C" void witchbrew_ime_state_selection(int* start, int* end) {
     std::lock_guard<std::mutex> lock(g_ime_mutex);
     if (start) *start = g_ime_selection_start;
     if (end) *end = g_ime_selection_end;
@@ -582,8 +582,8 @@ extern "C" void cordial_ime_state_selection(int* start, int* end) {
 /// The object the engine calls `setState`/`setSoftKeyboardActive`/
 /// `restartInput` on. On real Android this is constructed by `GameActivity`'s
 /// Java side inside `onCreateInputConnection` and handed to native code via
-/// `setInputConnectionNative`; Cordial has no Android view system to trigger
-/// that callback, so `cordial_game_activity_set_input_connection` (below)
+/// `setInputConnectionNative`; Witchbrew has no Android view system to trigger
+/// that callback, so `witchbrew_game_activity_set_input_connection` (below)
 /// constructs one directly and drives `setInputConnectionNative` itself,
 /// simulating what the platform would have done. One instance for the
 /// process's life, the same reasoning as `shared_activity`/`shared_surface`.
@@ -592,13 +592,13 @@ public:
     void setState(ENV*, std::shared_ptr<TextInputState> state) {
         if (!state) return;
         std::string text = state->text ? static_cast<std::string>(*state->text) : std::string();
-        cordial_ime_set_state(text.c_str(), state->selectionStart, state->selectionEnd,
+        witchbrew_ime_set_state(text.c_str(), state->selectionStart, state->selectionEnd,
                               state->composingRegionStart, state->composingRegionEnd);
     }
     void setSoftKeyboardActive(ENV*, jboolean active, jint flags) {
-        cordial_ime_set_soft_keyboard_active(active ? 1 : 0, flags);
+        witchbrew_ime_set_soft_keyboard_active(active ? 1 : 0, flags);
     }
-    void restartInput(ENV*) { cordial_ime_restart_input(); }
+    void restartInput(ENV*) { witchbrew_ime_restart_input(); }
 
     static void Register(ENV* env) {
         env->GetClass<InputConnection>("com/google/androidgamesdk/gametextinput/InputConnection");
@@ -740,7 +740,7 @@ void register_game_activity_classes(ENV* env) {
 /// ordinary startup race against `initializeNativeCode`).
 template <typename Build>
 int deliver_motion(long handle, Build&& build, int* consumed, char* err, size_t err_len) {
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!env || handle == 0) {
         snprintf(err, err_len, "no JavaVM, or no native handle");
         return -1;
@@ -764,16 +764,16 @@ int deliver_motion(long handle, Build&& build, int* consumed, char* err, size_t 
 
         // Wrapped in `PushLocalFrame`/`PopLocalFrame`: unlike the
         // once-per-launch calls elsewhere in this file, this runs once per
-        // input event, and `cordial::to_jni` parks every object it touches in
+        // input event, and `witchbrew::to_jni` parks every object it touches in
         // the current local frame — without popping, a long session would grow
         // that frame without bound. The contacts are plain C++ in the event
         // object rather than a Java array, so the frame holds two references
         // however many fingers are down.
         jni->PushLocalFrame(8);
 
-        auto jactivity = cordial::to_jni(env, cordial::shared_activity(env));
+        auto jactivity = witchbrew::to_jni(env, witchbrew::shared_activity(env));
         auto event = build(env);
-        auto jevent = cordial::to_jni(env, event);
+        auto jevent = witchbrew::to_jni(env, event);
 
         using TouchFn = jboolean (*)(JNIEnv*, jobject, jlong, jobject, jint, jint, jint, jint,
                                      jint, jlong, jlong, jint, jint, jint, jint, jint, jint,
@@ -802,24 +802,24 @@ int deliver_motion(long handle, Build&& build, int* consumed, char* err, size_t 
     }
 }
 
-} // namespace cordial
+} // namespace witchbrew
 
 extern "C" {
 
 /// Install what `GameActivity.bootstrapTheApp()` should run.
 ///
-/// Must be called before `cordial_game_activity_init`: the engine calls
+/// Must be called before `witchbrew_game_activity_init`: the engine calls
 /// `bootstrapTheApp` from inside `initializeNativeCode` and reads the flags
 /// verdict on the very next line, so anything installed afterwards is too late
 /// by construction — which is exactly the bug this exists to fix.
-void cordial_set_bootstrap(void (*fn)()) { cordial::g_bootstrap = fn; }
+void witchbrew_set_bootstrap(void (*fn)()) { witchbrew::g_bootstrap = fn; }
 
 /// Call `initializeNativeCode` and return its handle, or 0.
 ///
 /// `err` receives a message on failure. Exceptions are contained here for the
 /// same reason as in jni_shim.cpp: one crossing the Rust boundary is a core dump
 /// with no explanation.
-long cordial_game_activity_init(void* fn, const char* internal_path, const char* obb_path,
+long witchbrew_game_activity_init(void* fn, const char* internal_path, const char* obb_path,
                                 const char* external_path, char* err, size_t err_len) {
     using Init = jlong (*)(JNIEnv*, jobject, jstring, jstring, jstring, jobject, jbyteArray,
                            jobject);
@@ -827,33 +827,33 @@ long cordial_game_activity_init(void* fn, const char* internal_path, const char*
     // `jnivm::ENV*` are unrelated types that both arrive as `void*`, and
     // confusing them does not fail at the boundary — it fails much later, as a
     // call through a null slot in what was assumed to be the function table.
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM or no initializeNativeCode");
         return 0;
     }
 
     try {
-        auto activity = std::make_shared<cordial::GameActivity>();
-        auto assets = std::make_shared<cordial::AssetManager>();
-        auto config = cordial::make_configuration(env);
+        auto activity = std::make_shared<witchbrew::GameActivity>();
+        auto assets = std::make_shared<witchbrew::AssetManager>();
+        auto config = witchbrew::make_configuration(env);
 
-        auto internal = cordial::jstr(internal_path);
-        auto obb = cordial::jstr(obb_path);
-        auto external = cordial::jstr(external_path);
+        auto internal = witchbrew::jstr(internal_path);
+        auto obb = witchbrew::jstr(obb_path);
+        auto external = witchbrew::jstr(external_path);
 
         // libjnivm represents a `jobject` as its own `Object*`, so the shared_ptrs
         // above convert by taking their raw pointer. They stay in scope for the
         // duration of the call, which is what keeps the objects alive — the
         // engine must not retain them past this without its own reference.
-        auto j = [env](const auto& p) { return cordial::to_jni(env, p); };
+        auto j = [env](const auto& p) { return witchbrew::to_jni(env, p); };
 
         return reinterpret_cast<Init>(fn)(
             env->GetJNIEnv(),
             j(activity),
-            cordial::to_jni(env, internal),
-            cordial::to_jni(env, obb),
-            cordial::to_jni(env, external),
+            witchbrew::to_jni(env, internal),
+            witchbrew::to_jni(env, obb),
+            witchbrew::to_jni(env, external),
             j(assets),
             // savedState is null on a cold start, which this always is.
             nullptr,
@@ -880,38 +880,38 @@ extern "C" {
 /// Apache-2.0) and Roblox's own Android build calls no GameActivity native.
 /// Results are in docs/analysis/log-startup.md.
 ///
-/// Not `CORDIAL_SKIP_AGDK`, which also drops `initializeNativeCode` and so crashes
+/// Not `WITCHBREW_SKIP_AGDK`, which also drops `initializeNativeCode` and so crashes
 /// with `Can't initialize the TaskScheduler before flags have been loaded`
 /// (flag-init.md §19.1).
 static bool skip_agdk_surface()
 {
-    static const bool skip = getenv("CORDIAL_SKIP_AGDK_SURFACE") != nullptr;
+    static const bool skip = getenv("WITCHBREW_SKIP_AGDK_SURFACE") != nullptr;
     return skip;
 }
 
 static bool skip_agdk_lifecycle()
 {
-    static const bool skip = getenv("CORDIAL_SKIP_AGDK_LIFECYCLE") != nullptr;
+    static const bool skip = getenv("WITCHBREW_SKIP_AGDK_LIFECYCLE") != nullptr;
     return skip;
 }
 
 /// The lifecycle half, split where AGDK splits it. `onStartNative` and
 /// `onResumeNative` block in `android_app_set_activity_state` until the engine's
 /// loop acknowledges; `onWindowFocusChangedNative` only writes.
-/// `CORDIAL_SKIP_AGDK_STATE` drops the blocking pair and `CORDIAL_SKIP_AGDK_FOCUS`
+/// `WITCHBREW_SKIP_AGDK_STATE` drops the blocking pair and `WITCHBREW_SKIP_AGDK_FOCUS`
 /// the other one, as its control.
 ///
 /// **The blocking-acknowledgement explanation of the freeze is refuted:** skipping
 /// either arm unfroze it equally (docs/analysis/log-startup.md).
 static bool skip_agdk_state()
 {
-    static const bool skip = getenv("CORDIAL_SKIP_AGDK_STATE") != nullptr;
+    static const bool skip = getenv("WITCHBREW_SKIP_AGDK_STATE") != nullptr;
     return skip || skip_agdk_lifecycle();
 }
 
 static bool skip_agdk_focus()
 {
-    static const bool skip = getenv("CORDIAL_SKIP_AGDK_FOCUS") != nullptr;
+    static const bool skip = getenv("WITCHBREW_SKIP_AGDK_FOCUS") != nullptr;
     return skip || skip_agdk_lifecycle();
 }
 
@@ -923,9 +923,9 @@ static bool skip_agdk_focus()
 /// JNI method table rather than `dlsym`.
 ///
 /// Every call carries the handle `initializeNativeCode` returned.
-int cordial_game_activity_start(long handle, int width, int height, int format,
+int witchbrew_game_activity_start(long handle, int width, int height, int format,
                                 char* err, size_t err_len) {
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!env || handle == 0) {
         snprintf(err, err_len, "no JavaVM, or initializeNativeCode gave no handle");
         return -1;
@@ -956,8 +956,8 @@ int cordial_game_activity_start(long handle, int width, int height, int format,
 
         // The shared thiz and the surface starting a new lifetime — see
         // `shared_activity`/`shared_surface`'s own doc comments.
-        auto jactivity = cordial::to_jni(env, cordial::shared_activity(env));
-        auto jsurface = cordial::to_jni(env, cordial::shared_surface(env, /*make_new=*/true));
+        auto jactivity = witchbrew::to_jni(env, witchbrew::shared_activity(env));
+        auto jsurface = witchbrew::to_jni(env, witchbrew::shared_surface(env, /*make_new=*/true));
 
         using HandleOnly = void (*)(JNIEnv*, jobject, jlong);
         using SurfaceFn = void (*)(JNIEnv*, jobject, jlong, jobject);
@@ -968,7 +968,7 @@ int cordial_game_activity_start(long handle, int width, int height, int format,
         // -- see the survey script's header on its two dead NUDGE arms. A
         // harness can grep this line to prove the switch engaged rather than
         // assuming it from the environment it thinks it set.
-        cordial_logf(CORDIAL_LOG_DEBUG, "startup", "agdk natives: state=%s focus=%s surface=%s",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "startup", "agdk natives: state=%s focus=%s surface=%s",
                     skip_agdk_state() ? "skipped" : "on",
                     skip_agdk_focus() ? "skipped" : "on",
                     skip_agdk_surface() ? "skipped" : "on");
@@ -1011,7 +1011,7 @@ int cordial_game_activity_start(long handle, int width, int height, int format,
 
         // Focus, last, and it matters more than it looks. An Android game that
         // has never been told it has the window renders as if it were in the
-        // background — which is what about one frame per second is. Cordial
+        // background — which is what about one frame per second is. Witchbrew
         // drove the lifecycle up to onResume and then never sent this.
         //
         // Grouped with the lifecycle half rather than the surface half because
@@ -1051,9 +1051,9 @@ extern "C" {
 ///
 /// Returns 0 on success, -1 on error (`err` populated), or -2 if
 /// `native_name` was never registered.
-int cordial_game_activity_lifecycle(long handle, const char* native_name, char* err,
+int witchbrew_game_activity_lifecycle(long handle, const char* native_name, char* err,
                                     size_t err_len) {
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!env || handle == 0) {
         snprintf(err, err_len, "no JavaVM, or no native handle");
         return -1;
@@ -1075,7 +1075,7 @@ int cordial_game_activity_lifecycle(long handle, const char* native_name, char* 
             return -2;
         }
         using HandleOnly = void (*)(JNIEnv*, jobject, jlong);
-        auto jactivity = cordial::to_jni(env, cordial::shared_activity(env));
+        auto jactivity = witchbrew::to_jni(env, witchbrew::shared_activity(env));
         reinterpret_cast<HandleOnly>(fn)(jni, jactivity, (jlong)handle);
         return 0;
     } catch (const std::exception& e) {
@@ -1088,12 +1088,12 @@ int cordial_game_activity_lifecycle(long handle, const char* native_name, char* 
 }
 
 /// `onWindowFocusChangedNative(J Z)V`, callable in both directions: `true` at
-/// bring-up (see `cordial_game_activity_start`, which still drives that call
+/// bring-up (see `witchbrew_game_activity_start`, which still drives that call
 /// inline) and `false` at teardown — Android sends this immediately before
 /// `onPauseNative` when a run ends, the same way it sends the `true` case
 /// immediately after `onResumeNative` when one starts.
-int cordial_game_activity_window_focus(long handle, int focused, char* err, size_t err_len) {
-    auto* env = cordial::process_env();
+int witchbrew_game_activity_window_focus(long handle, int focused, char* err, size_t err_len) {
+    auto* env = witchbrew::process_env();
     if (!env || handle == 0) {
         snprintf(err, err_len, "no JavaVM, or no native handle");
         return -1;
@@ -1115,7 +1115,7 @@ int cordial_game_activity_window_focus(long handle, int focused, char* err, size
             return -2;
         }
         using FocusFn = void (*)(JNIEnv*, jobject, jlong, jboolean);
-        auto jactivity = cordial::to_jni(env, cordial::shared_activity(env));
+        auto jactivity = witchbrew::to_jni(env, witchbrew::shared_activity(env));
         reinterpret_cast<FocusFn>(fn)(jni, jactivity, (jlong)handle,
                                       (jboolean)(focused ? JNI_TRUE : JNI_FALSE));
         return 0;
@@ -1138,8 +1138,8 @@ int cordial_game_activity_window_focus(long handle, int focused, char* err, size
 /// Uses the *existing* surface (`make_new=false`) — this does not start a new
 /// surface lifetime, it re-announces the current one, exactly as Android does
 /// when asking an already-created surface to be redrawn.
-int cordial_game_activity_surface_redraw_needed(long handle, char* err, size_t err_len) {
-    auto* env = cordial::process_env();
+int witchbrew_game_activity_surface_redraw_needed(long handle, char* err, size_t err_len) {
+    auto* env = witchbrew::process_env();
     if (!env || handle == 0) {
         snprintf(err, err_len, "no JavaVM, or no native handle");
         return -1;
@@ -1161,8 +1161,8 @@ int cordial_game_activity_surface_redraw_needed(long handle, char* err, size_t e
             return -2;
         }
         using SurfaceFn = void (*)(JNIEnv*, jobject, jlong, jobject);
-        auto jactivity = cordial::to_jni(env, cordial::shared_activity(env));
-        auto jsurface = cordial::to_jni(env, cordial::shared_surface(env, /*make_new=*/false));
+        auto jactivity = witchbrew::to_jni(env, witchbrew::shared_activity(env));
+        auto jsurface = witchbrew::to_jni(env, witchbrew::shared_surface(env, /*make_new=*/false));
         reinterpret_cast<SurfaceFn>(fn)(jni, jactivity, (jlong)handle, jsurface);
         return 0;
     } catch (const std::exception& e) {
@@ -1182,9 +1182,9 @@ extern "C" {
 ///
 /// Delivers the field's entire contents, not a keystroke. The caller owns the
 /// buffer and sends the whole thing each time it changes, as an Android IME does.
-int cordial_game_activity_text_input(long handle, const char* text, int sel_start, int sel_end,
+int witchbrew_game_activity_text_input(long handle, const char* text, int sel_start, int sel_end,
                                      char* err, size_t err_len) {
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!env || handle == 0) {
         snprintf(err, err_len, "no JavaVM, or no native handle");
         return -1;
@@ -1201,14 +1201,14 @@ int cordial_game_activity_text_input(long handle, const char* text, int sel_star
             snprintf(err, err_len, "onTextInputEventNative was never registered");
             return -1;
         }
-        auto state = std::make_shared<cordial::TextInputState>();
-        state->text = std::make_shared<cordial::String>(std::string(text ? text : ""));
+        auto state = std::make_shared<witchbrew::TextInputState>();
+        state->text = std::make_shared<witchbrew::String>(std::string(text ? text : ""));
         state->selectionStart = sel_start;
         state->selectionEnd = sel_end;
 
         using Call = void (*)(JNIEnv*, jobject, jlong, jobject);
-        reinterpret_cast<Call>(it->second)(jni, (jobject)cordial::to_jni(env, cordial::shared_activity(env)), (jlong)handle,
-                                           (jobject)cordial::to_jni(env, state));
+        reinterpret_cast<Call>(it->second)(jni, (jobject)witchbrew::to_jni(env, witchbrew::shared_activity(env)), (jlong)handle,
+                                           (jobject)witchbrew::to_jni(env, state));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -1223,9 +1223,9 @@ int cordial_game_activity_text_input(long handle, const char* text, int sel_star
 ///
 /// On real Android, Java calls this once — from inside `onCreateInputConnection`,
 /// with the `InputConnection` it just built — to hand native code a reference it
-/// then calls back through for the rest of the session. Cordial has no view
+/// then calls back through for the rest of the session. Witchbrew has no view
 /// system to trigger that callback, so this drives it directly: construct one
-/// `InputConnection` (see `cordial::shared_input_connection`'s doc for why it is
+/// `InputConnection` (see `witchbrew::shared_input_connection`'s doc for why it is
 /// one, kept alive for the process) and call the native the same way Java would
 /// have. Meant to run once, early — see the call site in `bin/load/` — not per
 /// frame.
@@ -1233,8 +1233,8 @@ int cordial_game_activity_text_input(long handle, const char* text, int sel_star
 /// Returns 0 on success, -1 on error (`err` populated), or -2 if
 /// `setInputConnectionNative` has not been registered yet, the same
 /// not-yet-vs-failed distinction `touch`/`key` make.
-int cordial_game_activity_set_input_connection(long handle, char* err, size_t err_len) {
-    auto* env = cordial::process_env();
+int witchbrew_game_activity_set_input_connection(long handle, char* err, size_t err_len) {
+    auto* env = witchbrew::process_env();
     if (!env || handle == 0) {
         snprintf(err, err_len, "no JavaVM, or no native handle");
         return -1;
@@ -1251,12 +1251,12 @@ int cordial_game_activity_set_input_connection(long handle, char* err, size_t er
             snprintf(err, err_len, "setInputConnectionNative was never registered");
             return -2;
         }
-        auto ic = cordial::shared_input_connection(env);
+        auto ic = witchbrew::shared_input_connection(env);
 
         using Call = void (*)(JNIEnv*, jobject, jlong, jobject);
         reinterpret_cast<Call>(it->second)(
-            jni, (jobject)cordial::to_jni(env, cordial::shared_activity(env)), (jlong)handle,
-            (jobject)cordial::to_jni(env, ic));
+            jni, (jobject)witchbrew::to_jni(env, witchbrew::shared_activity(env)), (jlong)handle,
+            (jobject)witchbrew::to_jni(env, ic));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -1272,17 +1272,17 @@ int cordial_game_activity_set_input_connection(long handle, char* err, size_t er
 /// Roblox's own keyboard path, the counterpart to `nativePassMouseButton`. AGDK's
 /// `onKeyDownNative` is accepted and ignored by the interface in exactly the way
 /// `onTouchEventNative` was.
-int cordial_input_key_event(void* fn, int down, int key_code, int modifiers, int is_repeat,
+int witchbrew_input_key_event(void* fn, int down, int key_code, int modifiers, int is_repeat,
                             char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jboolean, jint, jint, jboolean);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativePassKeyEvent is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls),
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls),
                                    down ? JNI_TRUE : JNI_FALSE, key_code, modifiers,
                                    is_repeat ? JNI_TRUE : JNI_FALSE);
         return 0;
@@ -1297,19 +1297,19 @@ int cordial_input_key_event(void* fn, int down, int key_code, int modifiers, int
 
 /// `NativeGLInterface.nativePassText(J, String, Z, I)` — text entered into a
 /// focused text box, which is a different thing from a key being pressed.
-int cordial_input_pass_text(void* fn, long long which, const char* text, int flag, int cursor,
+int witchbrew_input_pass_text(void* fn, long long which, const char* text, int flag, int cursor,
                             char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jlong, jstring, jboolean, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativePassText is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        auto str = std::make_shared<cordial::String>(std::string(text ? text : ""));
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls),
-                                   (jlong)which, (jstring)cordial::to_jni(env, str),
+        auto str = std::make_shared<witchbrew::String>(std::string(text ? text : ""));
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls),
+                                   (jlong)which, (jstring)witchbrew::to_jni(env, str),
                                    flag ? JNI_TRUE : JNI_FALSE, cursor);
         return 0;
     } catch (const std::exception& e) {
@@ -1332,9 +1332,9 @@ int cordial_input_pass_text(void* fn, long long which, const char* text, int fla
 /// returns the one the engine already has, because this is the same surface
 /// changing size rather than a replacement. Passing a fresh object would read
 /// to the engine as a surface it has never seen.
-int cordial_game_activity_surface_resized(long long handle, int format, int width, int height,
+int witchbrew_game_activity_surface_resized(long long handle, int format, int width, int height,
                                           char* err, size_t err_len) {
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!env) {
         snprintf(err, err_len, "no JavaVM");
         return -1;
@@ -1347,8 +1347,8 @@ int cordial_game_activity_surface_resized(long long handle, int format, int widt
             auto it = cls->natives.find(name);
             return it == cls->natives.end() ? nullptr : it->second;
         };
-        auto jactivity = cordial::to_jni(env, cordial::shared_activity(env));
-        auto jsurface = cordial::to_jni(env, cordial::shared_surface(env, /*make_new=*/false));
+        auto jactivity = witchbrew::to_jni(env, witchbrew::shared_activity(env));
+        auto jsurface = witchbrew::to_jni(env, witchbrew::shared_surface(env, /*make_new=*/false));
 
         using SurfaceChangedFn = void (*)(JNIEnv*, jobject, jlong, jobject, jint, jint, jint);
         using RectFn = void (*)(JNIEnv*, jobject, jlong, jint, jint, jint, jint);
@@ -1378,19 +1378,19 @@ int cordial_game_activity_surface_resized(long long handle, int format, int widt
 /// argument order is from the Waydroid capture's `onUpdateKeyboardSize() v:false
 /// x:0 y:999 w:2491 h:0`.
 ///
-/// Cordial reports a zero height: a non-zero one would make the engine shift its
+/// Witchbrew reports a zero height: a non-zero one would make the engine shift its
 /// layout to avoid a keyboard that is not there.
-int cordial_input_update_keyboard_size(void* fn, int visible, int x, int y, int w, int h,
+int witchbrew_input_update_keyboard_size(void* fn, int visible, int x, int y, int w, int h,
                                        char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jboolean, jint, jint, jint, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or updateKeyboardSize is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls),
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls),
                                    visible ? JNI_TRUE : JNI_FALSE, x, y, w, h);
         return 0;
     } catch (const std::exception& e) {
@@ -1412,19 +1412,19 @@ int cordial_input_update_keyboard_size(void* fn, int visible, int x, int y, int 
 ///
 /// Driving only `nativePassText` left the login form's fields empty even with a
 /// correct handle, which is what sent this looking at the declared shapes.
-int cordial_input_sync_textbox(void* fn, const char* text, int cursor, char* err,
+int witchbrew_input_sync_textbox(void* fn, const char* text, int cursor, char* err,
                                size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jstring, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or syncTextboxTextAndCursorPosition2 is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        auto str = std::make_shared<cordial::String>(std::string(text ? text : ""));
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls),
-                                   (jstring)cordial::to_jni(env, str), cursor);
+        auto str = std::make_shared<witchbrew::String>(std::string(text ? text : ""));
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls),
+                                   (jstring)witchbrew::to_jni(env, str), cursor);
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -1443,9 +1443,9 @@ int cordial_input_sync_textbox(void* fn, const char* text, int cursor, char* err
 /// loses focus (`hideKeyboard`) and whether its text clears is the engine's
 /// answer, delivered through its own callbacks. The dex prototype is `(J)V`
 /// (`tools/dex_method.py`, classes2.dex).
-int cordial_input_return_pressed(void* fn, long long which, char* err, size_t err_len) {
+int witchbrew_input_return_pressed(void* fn, long long which, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jlong);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len,
                  "no JavaVM, or nativeReturnPressedFromOnScreenKeyboard is not exported");
@@ -1453,7 +1453,7 @@ int cordial_input_return_pressed(void* fn, long long which, char* err, size_t er
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls),
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls),
                                    (jlong)which);
         return 0;
     } catch (const std::exception& e) {
@@ -1472,17 +1472,17 @@ int cordial_input_return_pressed(void* fn, long long which, char* err, size_t er
 /// accepts events and returns true, but the Lua app shell never hit-tests them, so
 /// feeding only AGDK gives a client where every click is accepted and nothing
 /// moves. Signatures are from the dex.
-int cordial_input_mouse_move(void* fn, float x, float y, float dx, float dy, char* err,
+int witchbrew_input_mouse_move(void* fn, float x, float y, float dx, float dy, char* err,
                              size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jfloat, jfloat, jfloat, jfloat);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativePassMouseMove is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeInputInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls), x, y, dx,
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls), x, y, dx,
                                    dy);
         return 0;
     } catch (const std::exception& e) {
@@ -1494,17 +1494,17 @@ int cordial_input_mouse_move(void* fn, float x, float y, float dx, float dy, cha
     }
 }
 
-int cordial_input_mouse_button(void* fn, float x, float y, int down, int button, char* err,
+int witchbrew_input_mouse_button(void* fn, float x, float y, int down, int button, char* err,
                                size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jfloat, jfloat, jboolean, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativePassMouseButton is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeInputInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls), x, y,
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls), x, y,
                                    down ? JNI_TRUE : JNI_FALSE, button);
         return 0;
     } catch (const std::exception& e) {
@@ -1518,7 +1518,7 @@ int cordial_input_mouse_button(void* fn, float x, float y, int down, int button,
 
 /// `NativeInputInterface.nativePassMouseWheel(F,F,F)`.
 ///
-/// The wheel's counterpart to `cordial_input_mouse_button`, and the reason the
+/// The wheel's counterpart to `witchbrew_input_mouse_button`, and the reason the
 /// scroll wheel did nothing at all: the export exists, the dex declares it, and
 /// nothing here had ever called it. The dex strips parameter names, so which
 /// float is which is not readable — but every `nativePassMouse*` in that class
@@ -1529,16 +1529,16 @@ int cordial_input_mouse_button(void* fn, float x, float y, int down, int button,
 /// `delta` is in detents, positive away from the user. See
 /// `android::input::pass_mouse_wheel` for why that unit and that sign, and for
 /// the knob that flips it without a rebuild.
-int cordial_input_mouse_wheel(void* fn, float x, float y, float delta, char* err, size_t err_len) {
+int witchbrew_input_mouse_wheel(void* fn, float x, float y, float delta, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jfloat, jfloat, jfloat);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativePassMouseWheel is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeInputInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls), x, y,
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls), x, y,
                                    delta);
         return 0;
     } catch (const std::exception& e) {
@@ -1556,21 +1556,21 @@ int cordial_input_mouse_wheel(void* fn, float x, float y, float delta, char* err
 /// The descriptor is from this build's dex. **The `action` values are
 /// `INFERRED`**: 0/1/2 for down/move/up is mocktail's (Apache-2.0) and is
 /// `Enum.UserInputState`'s ordering, *not* `MotionEvent`'s, where UP is 1 and MOVE
-/// is 2. `CORDIAL_NO_TOUCH=1` turns a wrong mapping off.
+/// is 2. `WITCHBREW_NO_TOUCH=1` turns a wrong mapping off.
 ///
 /// `width`/`height` are the surface the coordinates are in, passed because it can
 /// disagree with what `onSurfaceChangedNative` said during a resize.
-int cordial_input_pass_input(void* fn, int pointer_id, float x, float y, int action, int width,
+int witchbrew_input_pass_input(void* fn, int pointer_id, float x, float y, int action, int width,
                              int height, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jint, jfloat, jfloat, jint, jint, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativePassInput is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeInputInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls), pointer_id,
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls), pointer_id,
                                    x, y, action, width, height);
         return 0;
     } catch (const std::exception& e) {
@@ -1611,9 +1611,9 @@ int cordial_input_pass_input(void* fn, int pointer_id, float x, float y, int act
 /// against `(II)` here, and `nativeSetTVRemoteSupportedKey(IIZ)` against
 /// `(IIZI)`. Three for three is a structural control rather than a hunch, but it
 /// is still not an observation.
-int cordial_input_gamepad_connect(void* fn, int id, int gamepad_type, char* err, size_t err_len) {
+int witchbrew_input_gamepad_connect(void* fn, int id, int gamepad_type, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jint, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len,
                  "no JavaVM, or nativeGamepadConnectEventWithGamepadType is not exported");
@@ -1621,7 +1621,7 @@ int cordial_input_gamepad_connect(void* fn, int id, int gamepad_type, char* err,
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeInputInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls), id,
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls), id,
                                    gamepad_type);
         return 0;
     } catch (const std::exception& e) {
@@ -1637,16 +1637,16 @@ int cordial_input_gamepad_connect(void* fn, int id, int gamepad_type, char* err,
 ///
 /// The only one of the six that carries no type, which is itself the evidence
 /// that the engine keeps the type it was handed at connect.
-int cordial_input_gamepad_disconnect(void* fn, int id, char* err, size_t err_len) {
+int witchbrew_input_gamepad_disconnect(void* fn, int id, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativeGamepadDisconnectEvent is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeInputInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls), id);
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls), id);
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -1664,17 +1664,17 @@ int cordial_input_gamepad_disconnect(void* fn, int id, char* err, size_t err_len
 /// `ACTION_DOWN`/`ACTION_UP`, inferred from what a Java caller has to forward,
 /// and that was backwards: every button stuck from its release to its next press
 /// (#113). Measured in ADR-064.
-int cordial_input_gamepad_button(void* fn, int id, int key_code, int value, char* err,
+int witchbrew_input_gamepad_button(void* fn, int id, int key_code, int value, char* err,
                                  size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jint, jint, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativeGamepadButtonEvent is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeInputInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls), id,
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls), id,
                                    key_code, value);
         return 0;
     } catch (const std::exception& e) {
@@ -1696,17 +1696,17 @@ int cordial_input_gamepad_button(void* fn, int id, int key_code, int value, char
 /// structural supporting this one. `android::gamepad` sends the unused
 /// components as 0.0 rather than repeating a value into them, because an
 /// invented number is harder to recognise as wrong than a zero.
-int cordial_input_gamepad_axis(void* fn, int id, int axis, float x, float y, float z, char* err,
+int witchbrew_input_gamepad_axis(void* fn, int id, int axis, float x, float y, float z, char* err,
                                size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jint, jint, jfloat, jfloat, jfloat);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativeGamepadAxisEvent is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeInputInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls), id, axis,
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls), id, axis,
                                    x, y, z);
         return 0;
     } catch (const std::exception& e) {
@@ -1728,10 +1728,10 @@ int cordial_input_gamepad_axis(void* fn, int id, int axis, float x, float y, flo
 ///
 /// Slots INFERRED from the difference against `nativeSetTVRemoteSupportedKey(IIZ)`,
 /// which is this method minus the trailing type.
-int cordial_input_gamepad_supported_key(void* fn, int id, int key_code, int supported,
+int witchbrew_input_gamepad_supported_key(void* fn, int id, int key_code, int supported,
                                         int gamepad_type, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jint, jint, jboolean, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len,
                  "no JavaVM, or nativeSetGamepadSupportedKeyWithGamepadType is not exported");
@@ -1739,7 +1739,7 @@ int cordial_input_gamepad_supported_key(void* fn, int id, int key_code, int supp
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeInputInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls), id,
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls), id,
                                    key_code, supported ? JNI_TRUE : JNI_FALSE, gamepad_type);
         return 0;
     } catch (const std::exception& e) {
@@ -1761,10 +1761,10 @@ int cordial_input_gamepad_supported_key(void* fn, int id, int key_code, int supp
 /// INFERRED, and the argument names in this signature are a hypothesis rather
 /// than a reading. If a logcat capture taken with a pad attached ever lands in
 /// `docs/traces/`, this is the line it settles first.
-int cordial_input_gamepad_supported_motion(void* fn, int id, int axis, int source, int supported,
+int witchbrew_input_gamepad_supported_motion(void* fn, int id, int axis, int source, int supported,
                                            int gamepad_type, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jint, jint, jint, jboolean, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len,
                  "no JavaVM, or nativeSetGamepadSupportedMotionWithGamepadType is not exported");
@@ -1772,7 +1772,7 @@ int cordial_input_gamepad_supported_motion(void* fn, int id, int axis, int sourc
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeInputInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls), id, axis,
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls), id, axis,
                                    source, supported ? JNI_TRUE : JNI_FALSE, gamepad_type);
         return 0;
     } catch (const std::exception& e) {
@@ -1789,17 +1789,17 @@ int cordial_input_gamepad_supported_motion(void* fn, int id, int axis, int sourc
 /// The same both-pipes policy the button and move paths already follow: AGDK's
 /// contract is real and the engine consumes it, it is simply not what
 /// hit-tests the Lua UI. Unlike those two this one is unpacked by hand rather
-/// than sharing `cordial_game_activity_touch`, because a scroll carries no
+/// than sharing `witchbrew_game_activity_touch`, because a scroll carries no
 /// pressed button and no gesture start — see `MotionEvent::CreateScroll`.
 ///
-/// Returns 0 / -1 / -2 exactly as `cordial_game_activity_touch` does.
-int cordial_game_activity_scroll(long handle, float x, float y, float hscroll, float vscroll,
+/// Returns 0 / -1 / -2 exactly as `witchbrew_game_activity_touch` does.
+int witchbrew_game_activity_scroll(long handle, float x, float y, float hscroll, float vscroll,
                                  long long event_time_ms, int* consumed, char* err,
                                  size_t err_len) {
-    return cordial::deliver_motion(
+    return witchbrew::deliver_motion(
         handle,
-        [&](cordial::ENV* env) {
-            return cordial::MotionEvent::CreateScroll(env, x, y, hscroll, vscroll,
+        [&](witchbrew::ENV* env) {
+            return witchbrew::MotionEvent::CreateScroll(env, x, y, hscroll, vscroll,
                                                       (jlong)event_time_ms);
         },
         consumed, err, err_len);
@@ -1813,17 +1813,17 @@ int cordial_game_activity_scroll(long handle, float x, float y, float hscroll, f
 /// Returns 0 with `*consumed` set, -1 on error (`err` populated), or -2 if
 /// `onTouchEventNative` is not registered yet, a normal race early in startup.
 ///
-/// Each event runs in `PushLocalFrame`/`PopLocalFrame`: `cordial::to_jni` parks
+/// Each event runs in `PushLocalFrame`/`PopLocalFrame`: `witchbrew::to_jni` parks
 /// every object in the current local frame, which would otherwise grow without
 /// bound.
-int cordial_game_activity_touch(long handle, int action, float x, float y, int button_state,
+int witchbrew_game_activity_touch(long handle, int action, float x, float y, int button_state,
                                 int action_button, long long event_time_ms,
                                 long long down_time_ms, int* consumed, char* err,
                                 size_t err_len) {
-    return cordial::deliver_motion(
+    return witchbrew::deliver_motion(
         handle,
-        [&](cordial::ENV* env) {
-            return cordial::MotionEvent::Create(env, x, y, action, button_state, action_button,
+        [&](witchbrew::ENV* env) {
+            return witchbrew::MotionEvent::Create(env, x, y, action, button_state, action_button,
                                                 (jlong)event_time_ms, (jlong)down_time_ms);
         },
         consumed, err, err_len);
@@ -1837,19 +1837,19 @@ int cordial_game_activity_touch(long handle, int action, float x, float y, int b
 /// with the index for the `_POINTER_` actions (`android::input` owns that
 /// arithmetic).
 ///
-/// Returns 0 / -1 / -2 as `cordial_game_activity_touch` does.
-int cordial_game_activity_touch_multi(long handle, int action,
-                                      const struct CordialTouchContact* contacts, int count,
+/// Returns 0 / -1 / -2 as `witchbrew_game_activity_touch` does.
+int witchbrew_game_activity_touch_multi(long handle, int action,
+                                      const struct WitchbrewTouchContact* contacts, int count,
                                       long long event_time_ms, long long down_time_ms,
                                       int* consumed, char* err, size_t err_len) {
     if (!contacts || count <= 0) {
         snprintf(err, err_len, "a touch event with no contacts");
         return -1;
     }
-    return cordial::deliver_motion(
+    return witchbrew::deliver_motion(
         handle,
-        [&](cordial::ENV* env) {
-            return cordial::MotionEvent::CreateTouch(env, contacts, count, action,
+        [&](witchbrew::ENV* env) {
+            return witchbrew::MotionEvent::CreateTouch(env, contacts, count, action,
                                                      (jlong)event_time_ms, (jlong)down_time_ms);
         },
         consumed, err, err_len);
@@ -1858,12 +1858,12 @@ int cordial_game_activity_touch_multi(long handle, int action,
 /// Deliver a synthesised key event through `onKeyDownNative`/`onKeyUpNative`.
 ///
 /// `down` selects which of the two natives is called; both share the single
-/// `(J, KeyEvent) -> Z` signature. See `cordial_game_activity_touch`'s doc
+/// `(J, KeyEvent) -> Z` signature. See `witchbrew_game_activity_touch`'s doc
 /// comment for the return-code convention and the local-frame wrapping.
-int cordial_game_activity_key(long handle, int down, int key_code, int scan_code, int meta_state,
+int witchbrew_game_activity_key(long handle, int down, int key_code, int scan_code, int meta_state,
                               int repeat_count, int unicode_char, long long event_time_ms,
                               long long down_time_ms, int* consumed, char* err, size_t err_len) {
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!env || handle == 0) {
         snprintf(err, err_len, "no JavaVM, or no native handle");
         return -1;
@@ -1888,12 +1888,12 @@ int cordial_game_activity_key(long handle, int down, int key_code, int scan_code
 
         jni->PushLocalFrame(8);
 
-        auto jactivity = cordial::to_jni(env, cordial::shared_activity(env));
-        auto event = cordial::KeyEvent::Create(env, down ? JNI_TRUE : JNI_FALSE, (jint)key_code,
+        auto jactivity = witchbrew::to_jni(env, witchbrew::shared_activity(env));
+        auto event = witchbrew::KeyEvent::Create(env, down ? JNI_TRUE : JNI_FALSE, (jint)key_code,
                                                (jint)scan_code, (jint)meta_state,
                                                (jint)repeat_count, (jint)unicode_char,
                                                (jlong)event_time_ms, (jlong)down_time_ms);
-        auto jevent = cordial::to_jni(env, event);
+        auto jevent = witchbrew::to_jni(env, event);
 
         using KeyFn = jboolean (*)(JNIEnv*, jobject, jlong, jobject);
         jboolean r = reinterpret_cast<KeyFn>(fn)(jni, jactivity, (jlong)handle, jevent);
@@ -1920,10 +1920,10 @@ int cordial_game_activity_key(long handle, int down, int key_code, int scan_code
 // through `RegisterNatives` are absent from `nm -D` (and so from
 // `docs/analysis/jni-natives.tsv`), so a missing export does not mean a path is
 // dead. This lists them.
-extern "C" int cordial_registered_natives(const char* class_name, char* out, size_t out_len) {
+extern "C" int witchbrew_registered_natives(const char* class_name, char* out, size_t out_len) {
     if (!class_name || !out || out_len == 0) return -1;
     out[0] = '\0';
-    jnivm::ENV* env = cordial::process_env();
+    jnivm::ENV* env = witchbrew::process_env();
     if (!env) {
         snprintf(out, out_len, "no JNI environment yet");
         return -1;

@@ -59,7 +59,7 @@ void __appInit(void) {
 }
 void __appExit(void) {}
 
-#ifdef CORDIAL_EMULATOR
+#ifdef WITCHBREW_EMULATOR
 // libnx's socket calls, replaced at link time (--wrap) by queues that behave as
 // Eden's do. There is no service in horizon.py to ask.
 #include <arpa/inet.h>
@@ -146,20 +146,20 @@ int main(int argc, char** argv) {
     vmem_init();
     fd_init();
     guest_attach();
-    Module* e = module_load(CORDIAL_DIR "/lib/libengine.so", plain);
+    Module* e = module_load(WITCHBREW_DIR "/lib/libengine.so", plain);
     if (!e) host(6, 99, 0, 0);
     module_run_constructors(e);
     char mode[8] = "";
-    FILE* f = fopen(CORDIAL_DIR "/mode", "r");
+    FILE* f = fopen(WITCHBREW_DIR "/mode", "r");
     if (f) fgets(mode, sizeof mode, f), fclose(f);
     if (mode[0] == 'n') ((void (*)(void))module_symbol(e, "engine_null"))();
     int bad = mode[0] == 'j' ? 0 : ((int (*)(int))module_symbol(e, "engine_test"))(mode[0] == 'x' ? 1 : EMULATOR ? 2 : 0);
-#ifdef CORDIAL_EMULATOR
+#ifdef WITCHBREW_EMULATOR
     bad += sockets();
 #endif
     if (mode[0] == 'j') {
-        // Cordial's own Java side, and a native it calls back into the engine.
-        extern int cordial_game_activity_lifecycle(long, const char*, char*, size_t);
+        // Witchbrew's own Java side, and a native it calls back into the engine.
+        extern int witchbrew_game_activity_lifecycle(long, const char*, char*, size_t);
         extern int cxx_throws(void);
         int cxx = cxx_throws();
         logf_("C++ exceptions: %d", cxx);
@@ -169,9 +169,9 @@ int main(int argc, char** argv) {
         if (!vm) host(6, 98, 0, 0);
         int v = jni_call_onload(module_symbol(e, "JNI_OnLoad"), err, sizeof err);
         logf_("JNI_OnLoad: %#x %s", v, err);
-        int r = cordial_game_activity_lifecycle(77, "onStartNative", err, sizeof err);
+        int r = witchbrew_game_activity_lifecycle(77, "onStartNative", err, sizeof err);
         logf_("onStartNative: %d %s", r, err);
-        r = cordial_game_activity_lifecycle(77, "noSuchNative", err, sizeof err);
+        r = witchbrew_game_activity_lifecycle(77, "noSuchNative", err, sizeof err);
         logf_("noSuchNative: %d %s", r, err);
         // Mode j0 signs in, j1 is the next launch and signs out, j2 the one after.
         int at = mode[1] - '0';

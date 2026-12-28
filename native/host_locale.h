@@ -12,7 +12,7 @@
 #include <cstdlib>
 #include <string>
 
-namespace cordial {
+namespace witchbrew {
 
 struct HostLocale {
     std::string language;  // "en"
@@ -23,7 +23,7 @@ struct HostLocale {
 };
 
 /// Split a POSIX locale name, `en_CA.UTF-8@variant`. Nothing usable, and the C
-/// locale, is `en_US`: what Cordial has always answered there.
+/// locale, is `en_US`: what Witchbrew has always answered there.
 inline HostLocale parse_locale(const char* raw) {
     std::string name(raw ? raw : "");
     name.resize(std::min(name.find_first_of(".@"), name.size()));
@@ -58,4 +58,4 @@ inline const HostLocale& host_locale() {
     return l;
 }
 
-} // namespace cordial
+} // namespace witchbrew

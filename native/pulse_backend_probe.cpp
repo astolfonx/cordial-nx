@@ -9,9 +9,9 @@
 // Build and run by hand; needs a live PulseAudio server (`pipewire-pulse` will
 // do):
 //
-//     clang++ -std=c++20 -O1 -DCORDIAL_HAVE_PULSE=1 -I native \
+//     clang++ -std=c++20 -O1 -DWITCHBREW_HAVE_PULSE=1 -I native \
 //       native/pulse_backend_probe.cpp native/pulse_backend.cpp -ldl -o /tmp/pulse-probe
-#include "cordial_log_probe.h"
+#include "witchbrew_log_probe.h"
 #include "pipewire_backend.h"
 #include <cmath>
 #include <cstdio>
@@ -37,11 +37,11 @@ static bool fill(void* dst, uint32_t frames, void*) {
 }
 
 int main() {
-    std::printf("pulse_available(): %s\n", cordial::audio::pulse_available() ? "yes" : "NO");
-    if (!cordial::audio::pulse_available()) return 1;
-    auto stream = cordial::audio::make_pulse_stream();
+    std::printf("pulse_available(): %s\n", witchbrew::audio::pulse_available() ? "yes" : "NO");
+    if (!witchbrew::audio::pulse_available()) return 1;
+    auto stream = witchbrew::audio::make_pulse_stream();
     if (!stream) { std::printf("make_pulse_stream returned null\n"); return 1; }
-    if (!stream->open(0, false, "Cordial (pulse probe)", nullptr, fill, nullptr)) {
+    if (!stream->open(0, false, "Witchbrew (pulse probe)", nullptr, fill, nullptr)) {
         std::printf("open failed\n");
         return 1;
     }

@@ -1,11 +1,11 @@
-// Android's `/system` tree, served from a directory Cordial owns.
+// Android's `/system` tree, served from a directory Witchbrew owns.
 //
 // The engine asks for paths like `/system/fonts/NotoSansCJK-Regular.ttc`. With no
 // `/system`, it turns the failed lookup into an *empty* path and throws during
 // startup: `RBXCRASH: UnhandledException (St13runtime_error Path does not exist:
 // "")`.
 //
-// Serving it is part of what an Android runtime owes the code it hosts. Cordial
+// Serving it is part of what an Android runtime owes the code it hosts. Witchbrew
 // owns the symbol table, so the redirect is at the libc boundary. C++ because
 // `open` is variadic.
 
@@ -26,7 +26,7 @@
 #include <cstdint>
 #include <unistd.h>
 
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 namespace {
 
@@ -35,10 +35,10 @@ namespace {
 char g_root[PATH_MAX];
 size_t g_root_len = 0;
 
-/// `CORDIAL_LOG=linker::paths=trace`, pushed in from Rust by
-/// `cordial_set_path_trace` so an untraced call costs one bool. Every function here is fixed-arity except `open`,
+/// `WITCHBREW_LOG=linker::paths=trace`, pushed in from Rust by
+/// `witchbrew_set_path_trace` so an untraced call costs one bool. Every function here is fixed-arity except `open`,
 /// which is forwarded properly, so this is safe to leave on — unlike
-/// `CORDIAL_TRACE=1`, which wraps variadics with fixed-arity declarations and
+/// `WITCHBREW_TRACE=1`, which wraps variadics with fixed-arity declarations and
 /// makes the engine abort.
 ///
 /// These wrappers are the only place the path calls are intercepted. An earlier
@@ -54,7 +54,7 @@ void trace(const char* call, const char* path, const char* result) {
     // The thread id is not decoration: Roblox spreads this work over twenty-odd
     // threads, and a single interleaved log invites reading two unrelated calls
     // as cause and effect.
-    cordial_logf(CORDIAL_LOG_TRACE, "linker::paths", "tid=%ld %s(\"%s\") = %s",
+    witchbrew_logf(WITCHBREW_LOG_TRACE, "linker::paths", "tid=%ld %s(\"%s\") = %s",
                  (long)::syscall(SYS_gettid), call, path ? path : "(null)", result);
 }
 
@@ -86,9 +86,9 @@ const char* remap(const char* path, char* buf, size_t n) {
     return buf;
 }
 
-/// The asset overlay resolver, `cordial_overlay_resolve` in `android/asset.rs`. A
+/// The asset overlay resolver, `witchbrew_overlay_resolve` in `android/asset.rs`. A
 /// pointer rather than an `extern` reference because this file is also linked into
-/// targets without `cordial-runtime`.
+/// targets without `witchbrew-runtime`.
 using OverlayResolver = int (*)(const char*, int, char*, size_t);
 std::atomic<OverlayResolver> g_overlay{nullptr};
 
@@ -202,7 +202,7 @@ bool is_write(int flags) {
 
 /// `open` is variadic: the mode argument exists only for `O_CREAT`/`O_TMPFILE`.
 /// Reading it unconditionally would walk the register save area for an argument
-/// the caller never pushed, which is the mistake that makes `CORDIAL_TRACE=1`
+/// the caller never pushed, which is the mistake that makes `WITCHBREW_TRACE=1`
 /// abort the engine.
 int s_open(const char* path, int flags, ...) {
     unsigned mode = 0;
@@ -230,7 +230,7 @@ int s_open_2(const char* path, int flags) {
 /// `statvfs`, redirected for two reasons.
 ///
 /// **Path translation**, like every other path-taking call. A call missing from
-/// the table is also missing from `CORDIAL_TRACE_PATHS=1`, so absence there proves
+/// the table is also missing from `WITCHBREW_TRACE_PATHS=1`, so absence there proves
 /// nothing.
 ///
 /// **Struct layouts differ.** glibc inserts an `int __f_unused` after `f_fsid`, so
@@ -277,13 +277,13 @@ int s_statvfs(const char* path, bionic_statvfs* out) {
 
 } // namespace
 
-extern "C" struct CordialSystemSymbol {
+extern "C" struct WitchbrewSystemSymbol {
     const char* name;
     void* addr;
 };
 
 /// Point the redirect at a host directory. Passing null or "" disables it.
-extern "C" void cordial_set_system_root(const char* root) {
+extern "C" void witchbrew_set_system_root(const char* root) {
     if (!root || !*root) {
         g_root_len = 0;
         g_root[0] = '\0';
@@ -299,18 +299,18 @@ extern "C" void cordial_set_system_root(const char* root) {
 }
 
 /// Register the asset overlay resolver.
-extern "C" void cordial_set_overlay_resolver(int (*resolve)(const char*, int, char*, size_t)) {
+extern "C" void witchbrew_set_overlay_resolver(int (*resolve)(const char*, int, char*, size_t)) {
     g_overlay.store(resolve, std::memory_order_relaxed);
 }
 
 /// Turn on the path log. Separate from the root so tracing works even when the
 /// redirect is disabled.
-extern "C" void cordial_set_path_trace(int on) {
+extern "C" void witchbrew_set_path_trace(int on) {
     g_trace = on != 0;
 }
 
-extern "C" const CordialSystemSymbol* cordial_system_symbols(size_t* count) {
-    static const CordialSystemSymbol table[] = {
+extern "C" const WitchbrewSystemSymbol* witchbrew_system_symbols(size_t* count) {
+    static const WitchbrewSystemSymbol table[] = {
         {"stat", (void*)&s_stat},
         {"lstat", (void*)&s_lstat},
         {"access", (void*)&s_access},

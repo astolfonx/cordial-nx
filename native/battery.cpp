@@ -2,7 +2,7 @@
 // `NativeGLInterface.reportBatteryStateChanged(II)V` and
 // `reportBatteryStatus(BatteryStatus)V`.
 //
-// `crates/cordial-runtime/src/battery.rs` has the sysfs read and the reasoning
+// `crates/witchbrew-runtime/src/battery.rs` has the sysfs read and the reasoning
 // about the two ints, whose numbering is `INFERRED` from Android's
 // `BatteryManager` constants.
 //
@@ -14,7 +14,7 @@
 // misspelling, kept as the dex has it.
 //
 // **Which fields the engine actually reads has not been observed.** All fifteen
-// are hooked pre-emptively; `CORDIAL_JNI_TRACE=1` on a real run would settle it.
+// are hooked pre-emptively; `WITCHBREW_JNI_TRACE=1` on a real run would settle it.
 
 #include <jnivm.h>
 
@@ -24,7 +24,7 @@
 #include <memory>
 #include <string>
 
-namespace cordial {
+namespace witchbrew {
 
 using jnivm::Class;
 using jnivm::ENV;
@@ -48,9 +48,9 @@ jnivm::ENV* process_env();
 // classes' private layout, which would be exactly the kind of ART-internals
 // guess `docs/adr/` and AGENTS.md both warn away from.
 //
-// Kept minimal on purpose: no `valueOf`, no caching, no interning. Cordial is
+// Kept minimal on purpose: no `valueOf`, no caching, no interning. Witchbrew is
 // always the one constructing these — the engine only ever reads a
-// `BatteryStatus` Cordial built — so there is no call path that needs a
+// `BatteryStatus` Witchbrew built — so there is no call path that needs a
 // factory the engine itself invokes.
 
 class JavaInteger : public Object {
@@ -118,7 +118,7 @@ static std::shared_ptr<JavaFloat> box_float(jfloat v) {
 /// `com.roblox.engine.jni.model.BatteryStatus` (see this file's header).
 ///
 /// Every field defaults to null, which is the honest "sysfs did not answer".
-/// `battery_low`, `battery_saver_mode` and `energy_counter` are never set: Cordial
+/// `battery_low`, `battery_saver_mode` and `energy_counter` are never set: Witchbrew
 /// has no low-battery policy of its own and no sysfs node maps to an energy
 /// counter, and a derived or invented value would look measured.
 class BatteryStatus : public Object {
@@ -172,7 +172,7 @@ public:
 };
 
 /// Registers the box types and `BatteryStatus`. Called once, from
-/// `android_classes.cpp`'s `cordial_register_android_classes` — see that
+/// `android_classes.cpp`'s `witchbrew_register_android_classes` — see that
 /// file's own list of `register_*_classes` calls, which this joins rather than
 /// duplicates the pattern of.
 void register_battery_classes(jnivm::ENV* env) {
@@ -183,12 +183,12 @@ void register_battery_classes(jnivm::ENV* env) {
     BatteryStatus::Register(env);
 }
 
-} // namespace cordial
+} // namespace witchbrew
 
 // --------------------------------------------------------------- extern "C"
 //
 // The Rust-facing surface, matching the shape `init_params.cpp`'s
-// `cordial_pass_current_refresh_rate` and friends already establish: resolve
+// `witchbrew_pass_current_refresh_rate` and friends already establish: resolve
 // the exported native by symbol name on the Rust side, hand the function
 // pointer in here, and this file does the `jnivm::ENV`/`jobject` plumbing Rust
 // cannot name.
@@ -198,19 +198,19 @@ extern "C" {
 /// `NativeGLInterface.reportBatteryStateChanged(II)V`.
 ///
 /// `status` and `plugged` are Android's own `BatteryManager` raw values — see
-/// this file's header and `crates/cordial-runtime/src/battery.rs` for where
+/// this file's header and `crates/witchbrew-runtime/src/battery.rs` for where
 /// that reading came from and what about it is `INFERRED`.
-int cordial_report_battery_state_changed(void* fn, int status, int plugged, char* err,
+int witchbrew_report_battery_state_changed(void* fn, int status, int plugged, char* err,
                                           size_t err_len) {
     using Call = void (*)(JNIEnv*, jclass, jint, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or reportBatteryStateChanged is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)cordial::to_jni(env, cls),
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)witchbrew::to_jni(env, cls),
                                    static_cast<jint>(status), static_cast<jint>(plugged));
         return 0;
     } catch (const std::exception& e) {
@@ -226,15 +226,15 @@ int cordial_report_battery_state_changed(void* fn, int status, int plugged, char
 /// not need fifteen positional parameters of five different types. Each
 /// nullable field carries its own `has_*` flag; when clear the corresponding
 /// value is ignored and the Java field is left null, not zeroed — the whole
-/// point being that Cordial only claims what sysfs actually answered. Mirrored
-/// on the Rust side as a `#[repr(C)]` struct in `crates/cordial-linker-sys`.
+/// point being that Witchbrew only claims what sysfs actually answered. Mirrored
+/// on the Rust side as a `#[repr(C)]` struct in `crates/witchbrew-linker-sys`.
 ///
 /// `temperature_c` is a real Celsius float, not the tenths-of-a-degree integer
 /// Android's own `EXTRA_TEMPERATURE` uses and `battery.rs` reads out of
 /// sysfs's `temp` node — this class's field is declared `Ljava/lang/Float;`,
 /// not `Integer`, which only makes sense as an already-converted value, so the
 /// division happens on the Rust side before this struct is filled in.
-struct CordialBatteryStatus {
+struct WitchbrewBatteryStatus {
     int32_t has_present;
     int32_t present;
     int32_t has_percentage;
@@ -262,36 +262,36 @@ struct CordialBatteryStatus {
 };
 
 /// `NativeGLInterface.reportBatteryStatus(Lcom/roblox/engine/jni/model/BatteryStatus;)V`.
-int cordial_report_battery_status(void* fn, const CordialBatteryStatus* in, char* err,
+int witchbrew_report_battery_status(void* fn, const WitchbrewBatteryStatus* in, char* err,
                                    size_t err_len) {
     using Call = void (*)(JNIEnv*, jclass, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env || !in) {
         snprintf(err, err_len, "no JavaVM, no reading, or reportBatteryStatus is not exported");
         return -1;
     }
     try {
-        auto status = std::make_shared<cordial::BatteryStatus>();
-        if (in->has_present) status->present = cordial::box_bool(in->present != 0);
-        if (in->has_percentage) status->batteryPercentage = cordial::box_int(in->percentage);
-        if (in->has_status) status->status = cordial::box_int(in->status);
-        if (in->has_health) status->health = cordial::box_int(in->health);
-        if (in->has_voltage_mv) status->voltage = cordial::box_int(in->voltage_mv);
-        if (in->has_current_now_ua) status->currentNow = cordial::box_int(in->current_now_ua);
-        if (in->has_current_avg_ua) status->currentAverage = cordial::box_int(in->current_avg_ua);
+        auto status = std::make_shared<witchbrew::BatteryStatus>();
+        if (in->has_present) status->present = witchbrew::box_bool(in->present != 0);
+        if (in->has_percentage) status->batteryPercentage = witchbrew::box_int(in->percentage);
+        if (in->has_status) status->status = witchbrew::box_int(in->status);
+        if (in->has_health) status->health = witchbrew::box_int(in->health);
+        if (in->has_voltage_mv) status->voltage = witchbrew::box_int(in->voltage_mv);
+        if (in->has_current_now_ua) status->currentNow = witchbrew::box_int(in->current_now_ua);
+        if (in->has_current_avg_ua) status->currentAverage = witchbrew::box_int(in->current_avg_ua);
         if (in->has_charge_counter_uah)
-            status->chargeCounter = cordial::box_int(in->charge_counter_uah);
-        if (in->has_power_now_uw) status->power = cordial::box_int(in->power_now_uw);
+            status->chargeCounter = witchbrew::box_int(in->charge_counter_uah);
+        if (in->has_power_now_uw) status->power = witchbrew::box_int(in->power_now_uw);
         if (in->has_technology && in->technology)
-            status->technology = std::make_shared<cordial::String>(std::string(in->technology));
-        if (in->has_temperature_c) status->temperature = cordial::box_float(in->temperature_c);
-        if (in->has_plugged) status->plugged = cordial::box_int(in->plugged);
+            status->technology = std::make_shared<witchbrew::String>(std::string(in->technology));
+        if (in->has_temperature_c) status->temperature = witchbrew::box_float(in->temperature_c);
+        if (in->has_plugged) status->plugged = witchbrew::box_int(in->plugged);
         // batteryLow, batterySaverMode, energyCounter: never set. See the
         // class's own doc comment for why.
 
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)cordial::to_jni(env, cls),
-                                   (jobject)cordial::to_jni(env, status));
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)witchbrew::to_jni(env, cls),
+                                   (jobject)witchbrew::to_jni(env, status));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());

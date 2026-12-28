@@ -11,7 +11,7 @@
 // not implemented: nothing has been observed asking. If that changes, any
 // certificate must be read from the supplied APK at call time, never hardcoded
 // (docs/analysis/platform-identity.md). Answering a platform call truthfully is
-// Cordial's job; judging whether the client is tampered with is Roblox's, and
+// Witchbrew's job; judging whether the client is tampered with is Roblox's, and
 // integrity flags are out of scope (AGENTS.md).
 
 #include <jnivm.h>
@@ -20,7 +20,7 @@
 #include <mutex>
 #include <string>
 
-namespace cordial {
+namespace witchbrew {
 
 using jnivm::Class;
 using jnivm::ENV;
@@ -124,4 +124,4 @@ void register_platform_classes(ENV* env) {
     register_unanswered_classes(env);
 }
 
-} // namespace cordial
+} // namespace witchbrew

@@ -1,4 +1,4 @@
-// Shared declarations for Cordial on Horizon. See docs/switch.md.
+// Shared declarations for Witchbrew on Horizon. See docs/switch.md.
 #pragma once
 #include <stdarg.h>
 #include <stdbool.h>
@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-#define CORDIAL_DIR "sdmc:/switch/witchbrew"
+#define WITCHBREW_DIR "sdmc:/switch/witchbrew"
 #define PAGE 0x1000ull
 #define ALIGN_UP(x, a) (((uint64_t)(x) + (a) - 1) & ~((uint64_t)(a) - 1))
 #define ALIGN_DOWN(x, a) ((uint64_t)(x) & ~((uint64_t)(a) - 1))
@@ -19,7 +19,7 @@ extern "C" {
 // Set by `build.sh --emulator`, for Eden and other descendants of yuzu. They
 // start an NRO themselves, so there is no homebrew loader, and they never run
 // the program's exception handler. See "Emulator" in docs/switch.md.
-#ifdef CORDIAL_EMULATOR
+#ifdef WITCHBREW_EMULATOR
 enum { EMULATOR = 1 };
 #else
 enum { EMULATOR = 0 };

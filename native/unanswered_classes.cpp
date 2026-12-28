@@ -6,14 +6,14 @@
 // lookup resolves and returns null, which can crash far away
 // (docs/analysis/flag-init.md §40).
 //
-// **Hook a method only where Cordial has a truthful answer.** An unhooked method
+// **Hook a method only where Witchbrew has a truthful answer.** An unhooked method
 // on a registered class still shows up in the end-of-run unresolved report, which
 // is better than a plausible zero.
 
 #include <jnivm.h>
 
 #include "pipewire_backend.h"
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 #include <arpa/inet.h>
 #include <ifaddrs.h>
@@ -27,7 +27,7 @@
 #include <memory>
 #include <string>
 
-namespace cordial {
+namespace witchbrew {
 
 using jnivm::Class;
 using jnivm::ENV;
@@ -77,7 +77,7 @@ public:
             // about the failure that actually happened. Say so in the log and
             // still return empty, because the signature has nowhere else to
             // put the distinction.
-            cordial_logf(CORDIAL_LOG_WARN, "roblox", "NetworkUtils: getifaddrs failed; reporting no addresses");
+            witchbrew_logf(WITCHBREW_LOG_WARN, "roblox", "NetworkUtils: getifaddrs failed; reporting no addresses");
             if (list) freeifaddrs(list);
             return S("");
         }
@@ -143,7 +143,7 @@ public:
     jboolean isValid(ENV*) {
         static std::atomic<bool> said{false};
         if (!said.exchange(true)) {
-            cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+            witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
                 "AppRtcDeviceWrapper.isValid: yes. Voice uses the "
                 "desktop's default input and output; there is no device to route.");
         }
@@ -151,30 +151,30 @@ public:
     }
 
     jint getSelectedAudioDeviceAsInt(ENV*) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio", "AppRtcDeviceWrapper.getSelectedAudioDeviceAsInt -> 0 (SPEAKER_PHONE)");
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio", "AppRtcDeviceWrapper.getSelectedAudioDeviceAsInt -> 0 (SPEAKER_PHONE)");
         return 0;
     }
 
     std::shared_ptr<String> getSelectedAudioDeviceName(ENV*) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio", "AppRtcDeviceWrapper.getSelectedAudioDeviceName -> SPEAKER_PHONE");
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio", "AppRtcDeviceWrapper.getSelectedAudioDeviceName -> SPEAKER_PHONE");
         return std::make_shared<String>("SPEAKER_PHONE");
     }
 
     void wrapStartCommunication(ENV*) {
-        cordial_logf(CORDIAL_LOG_INFO, "audio",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "audio",
             "AppRtcDeviceWrapper.wrapStartCommunication: a voice call "
             "started. Nothing to switch on a desktop; the microphone opens when Roblox starts "
             "recording.");
     }
 
     void wrapStopCommunication(ENV*) {
-        cordial_logf(CORDIAL_LOG_INFO, "audio", "AppRtcDeviceWrapper.wrapStopCommunication: the voice call ended.");
+        witchbrew_logf(WITCHBREW_LOG_INFO, "audio", "AppRtcDeviceWrapper.wrapStopCommunication: the voice call ended.");
         audio::voice_muted().store(false);
     }
 
     void wrapSetCommunicationMute(ENV*, jboolean mute) {
         audio::voice_muted().store(mute != JNI_FALSE);
-        cordial_logf(CORDIAL_LOG_DEBUG, "audio", "AppRtcDeviceWrapper.wrapSetCommunicationMute(%s): "
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio", "AppRtcDeviceWrapper.wrapSetCommunicationMute(%s): "
             "microphone samples are %s.", mute ? "true" : "false", mute ? "now silenced" : "passed through");
     }
 
@@ -212,7 +212,7 @@ public:
 /// hit `NetworkUtils.getPublicIPv4Addresseses` above.
 ///
 /// Answers come from `device_profile()` in `init_params.cpp` (declared just
-/// outside this anonymous namespace), so `CORDIAL_DEVICE_PROFILE=pc-windows-11`
+/// outside this anonymous namespace), so `WITCHBREW_DEVICE_PROFILE=pc-windows-11`
 /// changes BuildInfo in the same run as InitParams and the User-Agent. Nothing
 /// has been observed calling these yet (the engine resolves the class and
 /// stops); they are hooked so a future call cannot invent a second device
@@ -238,7 +238,7 @@ public:
         env->GetClass<WebRtcBuildInfo>("org/webrtc/voiceengine/BuildInfo");
         auto c = env->GetClass("org/webrtc/voiceengine/BuildInfo");
         // Static hooks: the dex declares static methods. Instance hooks would
-        // bind nothing and look fine until a CORDIAL_JNI_TRACE run printed
+        // bind nothing and look fine until a WITCHBREW_JNI_TRACE run printed
         // `Constructed Unresolved symbol` for each.
         c->Hook(env, "getBrand", &WebRtcBuildInfo::getBrand);
         c->Hook(env, "getDeviceManufacturer", &WebRtcBuildInfo::getDeviceManufacturer);
@@ -287,9 +287,9 @@ public:
 };
 
 /// `android.os.Build`, only the fields the engine has been seen reading
-/// (issue #279). Cordial's own name throughout, not a phone's: where
+/// (issue #279). Witchbrew's own name throughout, not a phone's: where
 /// `device_profile()` has an answer it is used, so these agree with WebRTC's
-/// `BuildInfo`, and the rest say `Cordial`.
+/// `BuildInfo`, and the rest say `Witchbrew`.
 class AndroidBuild : public Object {
 public:
 #define BUILD_FIELD(name, value)                                               \
@@ -299,12 +299,12 @@ public:
     BUILD_FIELD(MODEL, device_profile().model)
     BUILD_FIELD(DEVICE, device_profile().device)
     BUILD_FIELD(PRODUCT, device_profile().product)
-    BUILD_FIELD(BOARD, "Cordial")
-    BUILD_FIELD(BOOTLOADER, "Cordial")
-    BUILD_FIELD(FINGERPRINT, "Cordial")
-    BUILD_FIELD(HARDWARE, "Cordial")
-    BUILD_FIELD(TAGS, "Cordial")
-    BUILD_FIELD(USER, "Cordial")
+    BUILD_FIELD(BOARD, "Witchbrew")
+    BUILD_FIELD(BOOTLOADER, "Witchbrew")
+    BUILD_FIELD(FINGERPRINT, "Witchbrew")
+    BUILD_FIELD(HARDWARE, "Witchbrew")
+    BUILD_FIELD(TAGS, "Witchbrew")
+    BUILD_FIELD(USER, "Witchbrew")
 #undef BUILD_FIELD
 
     static void Register(ENV* env) {
@@ -340,4 +340,4 @@ void register_unanswered_classes(ENV* env) {
     AndroidBuild::Register(env);
 }
 
-} // namespace cordial
+} // namespace witchbrew

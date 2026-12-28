@@ -41,7 +41,7 @@
 #include <thread>
 
 #include "pipewire_backend.h"
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 namespace {
 
@@ -509,7 +509,7 @@ struct AudioPlayerObject {
     std::atomic<SLuint32> state{SL_OBJECT_STATE_UNREALIZED};
     std::atomic<SLuint32> playState{SL_PLAYSTATE_STOPPED};
 
-    cordial::audio::PlaybackStream stream;
+    witchbrew::audio::PlaybackStream stream;
 
     // Format, captured at CreateAudioPlayer time from the caller's
     // SLDataFormat_PCM and used to open `stream` at Realize.
@@ -563,7 +563,7 @@ SLresult player_Realize(SLObjectItf self, SLboolean) {
     // choice that only applied to two of the three would be a setting that
     // works or does not depending on a decision the user never sees.
     if (!p->stream.open(p->rateHz, p->channels, p->bitsPerSample, p->containerBits, p->bigEndian,
-                         p->numBuffers, cordial::audio::configured_output_device())) {
+                         p->numBuffers, witchbrew::audio::configured_output_device())) {
         // pipewire_backend.cpp already printed the specific reason (unsupported
         // layout, or the stream failed to connect).
         return SL_RESULT_CONTENT_UNSUPPORTED;
@@ -820,7 +820,7 @@ SLresult androidconfig_SetConfiguration(SLAndroidConfigurationItf, const SLchar*
             if (pConfigValue && valueSize >= sizeof(SLuint32)) {
                 std::memcpy(&value, pConfigValue, sizeof(SLuint32));
             }
-            cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+            witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
                 "SLAndroidConfigurationItf::SetConfiguration('%s', "
                 "%u, %u bytes) — accepted and discarded; there is no Android audio path to "
                 "select on this host.", key.c_str(), value, valueSize);
@@ -880,7 +880,7 @@ struct AudioRecorderObject {
     std::atomic<SLuint32> state{SL_OBJECT_STATE_UNREALIZED};
     std::atomic<SLuint32> recordState{SL_RECORDSTATE_STOPPED};
 
-    cordial::audio::CaptureStream capture;
+    witchbrew::audio::CaptureStream capture;
 
     uint32_t rateHz = 0;
     uint32_t channels = 0;
@@ -967,13 +967,13 @@ struct AudioRecorderObject {
     bool start_capture() {
         if (capture.is_open()) return true;
         // Empty target unless the user chose a microphone
-        // (`CORDIAL_AUDIO_SOURCE`): `CaptureStream::open` then connects to
+        // (`WITCHBREW_AUDIO_SOURCE`): `CaptureStream::open` then connects to
         // whatever PipeWire calls the default source, read at this moment
         // rather than cached, so changing the desktop's default microphone
         // between two recordings is picked up without restarting the client.
         if (!capture.open(rateHz, channels,
-                          cordial::audio::resolve_input_target(
-                              cordial::audio::configured_input_device()))) {
+                          witchbrew::audio::resolve_input_target(
+                              witchbrew::audio::configured_input_device()))) {
             return false;
         }
         pumping.store(true);
@@ -1069,7 +1069,7 @@ SLresult record_SetRecordState(SLRecordItf self, SLuint32 state) {
                 // behind it is the stub-that-lies pattern this project keeps
                 // paying for: the engine would sit on a buffer queue that never
                 // drains, with nothing to say why.
-                cordial_logf(CORDIAL_LOG_ERROR, "audio",
+                witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                     "SetRecordState(RECORDING) could not open a "
                     "capture stream; staying STOPPED rather than reporting a recording that "
                     "is not happening.");
@@ -1373,7 +1373,7 @@ SLresult engine_CreateAudioRecorder(SLEngineItf, SLObjectItf* pRecorder, SLDataS
     auto* srcLocator = static_cast<const SLDataLocator_IODevice*>(pAudioSrc->pLocator);
     if (srcLocator->deviceType != SL_IODEVICE_AUDIOINPUT) return SL_RESULT_CONTENT_UNSUPPORTED;
     if (srcLocator->deviceID != SL_DEFAULTDEVICEID_AUDIOINPUT) {
-        cordial_logf(CORDIAL_LOG_ERROR, "audio",
+        witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
             "CreateAudioRecorder asked for input device id 0x%08X; "
             "only SL_DEFAULTDEVICEID_AUDIOINPUT is implemented, and serving a different "
             "microphone than the one asked for would be worse than refusing.",
@@ -1397,7 +1397,7 @@ SLresult engine_CreateAudioRecorder(SLEngineItf, SLObjectItf* pRecorder, SLDataS
     // which is work nothing has asked for.
     if (fmt->bitsPerSample != 16 || fmt->containerSize != 16 ||
         fmt->endianness == SL_BYTEORDER_BIGENDIAN) {
-        cordial_logf(CORDIAL_LOG_ERROR, "audio",
+        witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
             "CreateAudioRecorder asked for %u-bit samples in a "
             "%u-bit container; this backend records signed 16-bit native-endian PCM only.",
             fmt->bitsPerSample, fmt->containerSize);
@@ -1426,7 +1426,7 @@ SLresult engine_CreateAudioRecorder(SLEngineItf, SLObjectItf* pRecorder, SLDataS
     // Worth a line even on the success path: this is the moment a Roblox that
     // records through OpenSL ES becomes distinguishable from one that does not,
     // and nobody has yet observed it happen. No microphone is opened here.
-    cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+    witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
         "CreateAudioRecorder(%u Hz, %u channel(s), %u buffers) — "
         "recorder created; no capture stream exists until SetRecordState(RECORDING).",
         recorder->rateHz, recorder->channels, recorder->numBuffers);
@@ -1526,13 +1526,13 @@ uint32_t slCreateEngine(void** engine, uint32_t numOptions, const void* pEngineO
     (void)pEngineOptions;
 
     // Announced on entry, before anything can decline. Whether the engine calls
-    // this at all is the first question about Cordial's audio and it has been
+    // this at all is the first question about Witchbrew's audio and it has been
     // answered "not at the Landing screen" only — with no line printed on the
     // way in, an absent engine and a refused one looked identical in a log, and
     // the PipeWire "session reachable" line below is not a substitute because
     // it is also printed by device enumeration and by `supportsAAudio()` --
     // which is why that line no longer claims anything about OpenSL ES.
-    cordial_logf(CORDIAL_LOG_DEBUG, "audio",
+    witchbrew_logf(WITCHBREW_LOG_DEBUG, "audio",
         "slCreateEngine called by the engine (%u option(s), %u "
         "interface(s) requested).", numOptions, numInterfaces);
 
@@ -1546,7 +1546,7 @@ uint32_t slCreateEngine(void** engine, uint32_t numOptions, const void* pEngineO
         if (required && id != SL_IID_ENGINE) return SL_RESULT_FEATURE_UNSUPPORTED;
     }
 
-    if (!cordial::audio::pipewire_available()) {
+    if (!witchbrew::audio::pipewire_available()) {
         return SL_RESULT_FEATURE_UNSUPPORTED;
     }
     if (!engine) return SL_RESULT_PARAMETER_INVALID;
@@ -1558,12 +1558,12 @@ uint32_t slCreateEngine(void** engine, uint32_t numOptions, const void* pEngineO
     return SL_RESULT_SUCCESS;
 }
 
-struct CordialSymbol {
+struct WitchbrewSymbol {
     const char* name;
     void* address;
 };
 
-static const CordialSymbol kSymbols[] = {
+static const WitchbrewSymbol kSymbols[] = {
     {"slCreateEngine", reinterpret_cast<void*>(&slCreateEngine)},
     {"SL_IID_ENGINE", &SL_IID_ENGINE},
     {"SL_IID_PLAY", &SL_IID_PLAY},
@@ -1574,7 +1574,7 @@ static const CordialSymbol kSymbols[] = {
     {"SL_IID_ANDROIDCONFIGURATION", &SL_IID_ANDROIDCONFIGURATION},
 };
 
-const CordialSymbol* cordial_opensles_symbols(size_t* count) {
+const WitchbrewSymbol* witchbrew_opensles_symbols(size_t* count) {
     if (count) *count = sizeof(kSymbols) / sizeof(kSymbols[0]);
     return kSymbols;
 }

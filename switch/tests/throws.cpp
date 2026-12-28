@@ -1,5 +1,5 @@
 // Host C++ exceptions: thrown, unwound through a frame with a destructor,
-// caught by type. Cordial's native/ depends on them.
+// caught by type. Witchbrew's native/ depends on them.
 #include <stdexcept>
 #include <string>
 static int unwound;

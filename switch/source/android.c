@@ -18,7 +18,7 @@ static void* a_manager(void* env, void* obj) { return (void*)1; }
 
 static Asset* a_open(void* m, const char* name, int mode) {
     char path[FS_MAX_PATH];
-    if (snprintf(path, sizeof path, CORDIAL_DIR "/assets/%s", name) >= (int)sizeof path) return NULL;
+    if (snprintf(path, sizeof path, WITCHBREW_DIR "/assets/%s", name) >= (int)sizeof path) return NULL;
     int64_t fd = k_open(path, 0, 0);
     if (fd < 0) {
         logf_("asset %s: not found", name);
@@ -84,7 +84,7 @@ static void c_from_assets(Config* c, void* m) {
 static void c_language(Config* c, char* o) { memcpy(o, c->lang, 2); }
 static void c_country(Config* c, char* o) { memcpy(o, c->country, 2); }
 static int c_nav_hidden(Config* c) { return 1; }  // ACONFIGURATION_NAVHIDDEN_NO
-static int c_screen_size(Config* c) { return 4; }  // XLARGE, as crates/cordial-runtime's config.rs
+static int c_screen_size(Config* c) { return 4; }  // XLARGE, as crates/witchbrew-runtime's config.rs
 static int c_width_dp(Config* c) { return display_height() * 16 / 9; }
 static int c_height_dp(Config* c) { return display_height(); }
 
@@ -210,9 +210,9 @@ extern const void *SL_IID_ENGINE, *SL_IID_PLAY, *SL_IID_RECORD, *SL_IID_VOLUME, 
     *SL_IID_ANDROIDSIMPLEBUFFERQUEUE, *SL_IID_ANDROIDCONFIGURATION;
 uint32_t slCreateEngine(void);
 
-// ---- EGL and GLES: Mesa's, when built with CORDIAL_MESA
+// ---- EGL and GLES: Mesa's, when built with WITCHBREW_MESA
 
-#ifdef CORDIAL_MESA
+#ifdef WITCHBREW_MESA
 #include <EGL/egl.h>
 #define E(f) {#f, (const void*)f}
 static const struct { const char* name; const void* p; } g_egl[] = {

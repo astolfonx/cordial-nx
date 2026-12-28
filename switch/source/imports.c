@@ -208,7 +208,7 @@ static int w_utimes(const char* p, const struct timeval* t) { return (int)unsupp
 static int w_statvfs(const char* p, void* out) {
     // bionic: bsize frsize blocks bfree bavail files ffree favail fsid flag namemax, all 64-bit
     struct statvfs v;
-    if (statvfs(CORDIAL_DIR, &v)) return -1;
+    if (statvfs(WITCHBREW_DIR, &v)) return -1;
     uint64_t* o = out;
     memset(o, 0, 112);
     o[0] = v.f_bsize, o[1] = v.f_frsize, o[2] = v.f_blocks, o[3] = v.f_bfree, o[4] = v.f_bavail, o[5] = v.f_files;
@@ -429,11 +429,11 @@ static unsigned long w_getauxval(unsigned long t) {
     return R(-LE_NOENT), 0;
 }
 static int w_property(const char* name, char* out) {
-    // crates/cordial-runtime/src/bionic/mod.rs, PROPERTIES.
+    // crates/witchbrew-runtime/src/bionic/mod.rs, PROPERTIES.
     static const char* const t[][2] = {
-        {"ro.build.version.sdk", "33"}, {"ro.build.version.release", "13"}, {"ro.product.model", "Cordial"},
-        {"ro.product.manufacturer", "Cordial"}, {"ro.product.brand", "cordial"}, {"ro.product.device", "switch"},
-        {"ro.product.name", "cordial"}, {"ro.hardware", "cordial"}, {"ro.board.platform", "cordial"},
+        {"ro.build.version.sdk", "33"}, {"ro.build.version.release", "13"}, {"ro.product.model", "Witchbrew"},
+        {"ro.product.manufacturer", "Witchbrew"}, {"ro.product.brand", "witchbrew"}, {"ro.product.device", "switch"},
+        {"ro.product.name", "witchbrew"}, {"ro.hardware", "witchbrew"}, {"ro.board.platform", "witchbrew"},
         {"ro.product.cpu.abi", "arm64-v8a"}, {"ro.debuggable", "0"}, {"ro.secure", "1"},
     };
     *out = 0;

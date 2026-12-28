@@ -18,8 +18,8 @@
 // `ForUser`/`ForCurrentUser` twins carry per-account credentials. Nothing below
 // prints a value or a user id at any verbosity; only key names and byte counts.
 //
-// The store itself is in Rust (`crates/cordial-runtime/src/bin/load/`, keyring
-// first, then a fallback), reached through the four `cordial_local_storage_*`
+// The store itself is in Rust (`crates/witchbrew-runtime/src/bin/load/`, keyring
+// first, then a fallback), reached through the four `witchbrew_local_storage_*`
 // externs.
 //
 // **Never make a stub lie.** A value that was never stored, or that the keyring
@@ -37,9 +37,9 @@
 #include <set>
 #include <string>
 #include <vector>
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
-namespace cordial {
+namespace witchbrew {
 
 using jnivm::Class;
 using jnivm::ENV;
@@ -64,7 +64,7 @@ std::shared_ptr<String> S(const char* v) {
 }
 } // namespace
 
-/// `CORDIAL_LOG=local_storage=trace` -- did the engine ever call this interface?
+/// `WITCHBREW_LOG=local_storage=trace` -- did the engine ever call this interface?
 ///
 /// `docs/analysis/flag-init.md` §40 established that handing the platform
 /// implementation over stops the engine's "Not available on the current
@@ -79,7 +79,7 @@ std::shared_ptr<String> S(const char* v) {
 /// `secrets.rs`'s. Key names and byte counts only, which is the same line the
 /// Rust side draws.
 static bool trace_local_storage() {
-    static const bool on = cordial_log_enabled(CORDIAL_LOG_TRACE, "local_storage");
+    static const bool on = witchbrew_log_enabled(WITCHBREW_LOG_TRACE, "local_storage");
     return on;
 }
 
@@ -88,9 +88,9 @@ static void note_call(const char* method, const char* key) {
         return;
     }
     if (key) {
-        cordial_logf(CORDIAL_LOG_TRACE, "local_storage", "%s key=%s", method, key);
+        witchbrew_logf(WITCHBREW_LOG_TRACE, "local_storage", "%s key=%s", method, key);
     } else {
-        cordial_logf(CORDIAL_LOG_TRACE, "local_storage", "%s", method);
+        witchbrew_logf(WITCHBREW_LOG_TRACE, "local_storage", "%s", method);
     }
 }
 
@@ -104,24 +104,24 @@ bool identity_known();
 
 // The Rust side of the secure store. Declared here rather than pulled from a
 // generated header for the reason every cross-language boundary in this
-// directory is: `cordial-linker-sys`, which owns the usual generated bindings
+// directory is: `witchbrew-linker-sys`, which owns the usual generated bindings
 // for `native/`, was off limits to the task that added this file, so these
 // four symbols are declared directly against what
-// `crates/cordial-runtime/src/bin/load/` exports with `#[no_mangle]`.
+// `crates/witchbrew-runtime/src/bin/load/` exports with `#[no_mangle]`.
 //
 // Return codes, shared by all four: `0` succeeded (a "not found" read is a
 // success that found nothing, not a failure); anything negative is a reason
-// to answer the engine honestly rather than to guess. `cordial_local_storage_get`
+// to answer the engine honestly rather than to guess. `witchbrew_local_storage_get`
 // additionally distinguishes "absent" (`1` not set) from "present" (`1` set,
 // `*out_len` gives the length written) so the caller never has to infer one
 // from the other.
 extern "C" {
-int cordial_local_storage_get(long long user_id, const char* key, char* out, size_t out_cap,
+int witchbrew_local_storage_get(long long user_id, const char* key, char* out, size_t out_cap,
                                int* found, size_t* out_len);
-int cordial_local_storage_set(long long user_id, const char* key, const char* value,
+int witchbrew_local_storage_set(long long user_id, const char* key, const char* value,
                               size_t value_len);
-int cordial_local_storage_delete(long long user_id, const char* key);
-int cordial_local_storage_delete_user(long long user_id);
+int witchbrew_local_storage_delete(long long user_id, const char* key);
+int witchbrew_local_storage_delete_user(long long user_id);
 } // extern "C"
 
 // ---------------------------------------------------------------------------
@@ -229,7 +229,7 @@ public:
 /// desktop keyring holds for this profile and reading each one's attributes
 /// back, which is a second, heavier D-Bus round trip this call has never been
 /// measured to need. What it reports instead is honest on its own narrower
-/// terms -- the users Cordial has actually seen this run, seeded from the
+/// terms -- the users Witchbrew has actually seen this run, seeded from the
 /// signed-in identity and grown by `setCurrentUser`/`setSecureValueForUser` --
 /// which for the account-per-profile shape this project runs is the same set
 /// either way. `size()`/`isEmpty()` only, matching `JavaMap`'s and
@@ -252,7 +252,7 @@ public:
 
 /// `com.roblox.protocols.localstorageplatforminterface.generated.IPlatformLocalStorageHandler`
 ///
-/// One instance, constructed once by `cordial_local_storage_set_platform_impl`
+/// One instance, constructed once by `witchbrew_local_storage_set_platform_impl`
 /// below and held by the engine for the life of the process -- the same
 /// lifetime `cookies.cpp`'s `g_handler` documents for the same reason: the
 /// engine calls back into this from its own thread, long after the call that
@@ -320,13 +320,13 @@ public:
         }
         jlong user = current_user();
         std::string k(*key);
-        int rc = cordial_local_storage_delete(static_cast<long long>(user), k.c_str());
+        int rc = witchbrew_local_storage_delete(static_cast<long long>(user), k.c_str());
         return rc == 0 ? JNI_TRUE : JNI_FALSE;
     }
 
     jboolean deleteUserValues(ENV*, jlong userId) {
         note_call("deleteUserValues", nullptr);
-        int rc = cordial_local_storage_delete_user(static_cast<long long>(userId));
+        int rc = witchbrew_local_storage_delete_user(static_cast<long long>(userId));
         std::lock_guard<std::mutex> lock(g_users_mutex);
         g_known_users.erase(userId);
         return rc == 0 ? JNI_TRUE : JNI_FALSE;
@@ -386,12 +386,12 @@ private:
         std::vector<char> buf(kMaxValue);
         int found = 0;
         size_t len = 0;
-        int rc = cordial_local_storage_get(static_cast<long long>(userId), k.c_str(), buf.data(),
+        int rc = witchbrew_local_storage_get(static_cast<long long>(userId), k.c_str(), buf.data(),
                                            buf.size(), &found, &len);
         if (rc != 0 || !found) {
             // Absent, a locked keyring, a value too large for `kMaxValue`, or
             // any other reason the store could not answer -- all of them are
-            // "nothing stored" to the engine. `crates/cordial-runtime/src/bin/
+            // "nothing stored" to the engine. `crates/witchbrew-runtime/src/bin/
             // bin/load/` is where the distinction is logged; nothing here lies
             // about which one happened by returning "" for any of them.
             return nullptr;
@@ -412,14 +412,14 @@ private:
         if (v.size() > kMaxValue) {
             return JNI_FALSE;
         }
-        int rc = cordial_local_storage_set(static_cast<long long>(userId), k.c_str(), v.c_str(),
+        int rc = witchbrew_local_storage_set(static_cast<long long>(userId), k.c_str(), v.c_str(),
                                            v.size());
         return rc == 0 ? JNI_TRUE : JNI_FALSE;
     }
 };
 
 /// The descriptors this file actually registered, printed under
-/// `CORDIAL_LOG=local_storage=trace`.
+/// `WITCHBREW_LOG=local_storage=trace`.
 ///
 /// Not decoration. libjnivm derives every hook's signature from the C++ types
 /// of the function it is handed, by way of a `typeid`-keyed map that any other
@@ -437,11 +437,11 @@ static void dump_registered(ENV* env, const char* name) {
     }
     auto c = env->GetClass(name);
     if (!c) {
-        cordial_logf(CORDIAL_LOG_TRACE, "local_storage", "no class %s", name);
+        witchbrew_logf(WITCHBREW_LOG_TRACE, "local_storage", "no class %s", name);
         return;
     }
     for (auto& m : c->methods) {
-        cordial_logf(CORDIAL_LOG_TRACE, "local_storage", "registered %s.%s%s%s", name, m->name.data(),
+        witchbrew_logf(WITCHBREW_LOG_TRACE, "local_storage", "registered %s.%s%s%s", name, m->name.data(),
                 m->signature.data(), m->_static ? "  (static)" : "");
     }
 }
@@ -461,7 +461,7 @@ public:
         p->nativeRef = ref;
         to_jni(env, p);
         if (trace_local_storage()) {
-            cordial_logf(CORDIAL_LOG_TRACE, "local_storage", "ILocalStorageHandlerCore$CppProxy built");
+            witchbrew_logf(WITCHBREW_LOG_TRACE, "local_storage", "ILocalStorageHandlerCore$CppProxy built");
         }
         return p;
     }
@@ -491,7 +491,7 @@ void register_local_storage_classes(ENV* env) {
     dump_registered(env, "java/util/HashSet");
 }
 
-} // namespace cordial
+} // namespace witchbrew
 
 extern "C" {
 
@@ -501,9 +501,9 @@ extern "C" {
 /// A static native (mocktail passes the class as the receiver). The returned core
 /// is discarded. It needs the `WeakReference` and `identityHashCode` classes above
 /// (docs/analysis/flag-init.md §40).
-int cordial_local_storage_set_platform_impl(void* fn, char* err, size_t err_len) {
+int witchbrew_local_storage_set_platform_impl(void* fn, char* err, size_t err_len) {
     using Call = jobject (*)(JNIEnv*, jclass, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or setPlatformImpl is not exported");
         return -1;
@@ -511,11 +511,11 @@ int cordial_local_storage_set_platform_impl(void* fn, char* err, size_t err_len)
     try {
         auto cls = env->GetClass(
             "com/roblox/protocols/localstorageplatforminterface/generated/ILocalStorageHandlerCore");
-        auto handler = std::make_shared<cordial::PlatformLocalStorageHandler>();
-        cordial::to_jni(env, handler);
+        auto handler = std::make_shared<witchbrew::PlatformLocalStorageHandler>();
+        witchbrew::to_jni(env, handler);
         jobject core = reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                                  (jclass)cordial::to_jni(env, cls),
-                                                  (jobject)cordial::to_jni(env, handler));
+                                                  (jclass)witchbrew::to_jni(env, cls),
+                                                  (jobject)witchbrew::to_jni(env, handler));
         // The return was discarded until now and the discard hid a fact worth
         // having: djinni's `setPlatformImpl` returns the core it built, so a
         // null here means the engine declined to build one and everything
@@ -532,8 +532,8 @@ int cordial_local_storage_set_platform_impl(void* fn, char* err, size_t err_len)
             jni->ExceptionDescribe();
             jni->ExceptionClear();
         }
-        if (cordial::trace_local_storage()) {
-            cordial_logf(CORDIAL_LOG_TRACE, "local_storage", "setPlatformImpl returned %s%s",
+        if (witchbrew::trace_local_storage()) {
+            witchbrew_logf(WITCHBREW_LOG_TRACE, "local_storage", "setPlatformImpl returned %s%s",
                     core ? "a core" : "null", pending ? ", exception pending" : "");
         }
         return 0;
@@ -551,11 +551,11 @@ int cordial_local_storage_set_platform_impl(void* fn, char* err, size_t err_len)
 ///
 /// The values are Android's `Configuration.ORIENTATION_*`, the same two
 /// `init_params.cpp`'s `Configuration` reports.
-int cordial_update_screen_orientation(void* fn, int width, int height, char* err, size_t err_len) {
+int witchbrew_update_screen_orientation(void* fn, int width, int height, char* err, size_t err_len) {
     constexpr jint kOrientationPortrait = 1;
     constexpr jint kOrientationLandscape = 2;
     using Call = void (*)(JNIEnv*, jclass, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativeUpdateScreenOrientation is not exported");
         return -1;
@@ -563,7 +563,7 @@ int cordial_update_screen_orientation(void* fn, int width, int height, char* err
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeInputInterface");
         jint orientation = width >= height ? kOrientationLandscape : kOrientationPortrait;
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)cordial::to_jni(env, cls), orientation);
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)witchbrew::to_jni(env, cls), orientation);
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());

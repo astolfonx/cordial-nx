@@ -13,9 +13,9 @@
 // Build and run by hand; needs a live PulseAudio server (`pipewire-pulse` will
 // do):
 //
-//     clang++ -std=c++20 -O1 -DCORDIAL_HAVE_ALSA=1 -I native \
+//     clang++ -std=c++20 -O1 -DWITCHBREW_HAVE_ALSA=1 -I native \
 //       native/alsa_backend_probe.cpp native/alsa_backend.cpp -ldl -lpthread -o /tmp/alsa-probe
-#include "cordial_log_probe.h"
+#include "witchbrew_log_probe.h"
 #include "pipewire_backend.h"
 #include <cmath>
 #include <cstdio>
@@ -41,11 +41,11 @@ static bool fill(void* dst, uint32_t frames, void*) {
 }
 
 int main() {
-    std::printf("alsa_available(): %s\n", cordial::audio::alsa_available() ? "yes" : "NO");
-    if (!cordial::audio::alsa_available()) return 1;
-    auto stream = cordial::audio::make_alsa_stream();
+    std::printf("alsa_available(): %s\n", witchbrew::audio::alsa_available() ? "yes" : "NO");
+    if (!witchbrew::audio::alsa_available()) return 1;
+    auto stream = witchbrew::audio::make_alsa_stream();
     if (!stream) { std::printf("make_alsa_stream returned null\n"); return 1; }
-    if (!stream->open(0, false, "Cordial (alsa probe)", nullptr, fill, nullptr)) {
+    if (!stream->open(0, false, "Witchbrew (alsa probe)", nullptr, fill, nullptr)) {
         std::printf("open failed\n");
         return 1;
     }

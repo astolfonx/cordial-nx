@@ -279,7 +279,7 @@ static int dev_fstat(struct _reent* r, void* s, struct stat* st) {
 }
 
 static const devoptab_t g_dev = {
-    .name = "cordial", .structSize = sizeof(Node*), .open_r = dev_open, .close_r = dev_close,
+    .name = "witchbrew", .structSize = sizeof(Node*), .open_r = dev_open, .close_r = dev_close,
     .write_r = dev_write, .read_r = dev_read, .seek_r = dev_seek, .fstat_r = dev_fstat,
 };
 
@@ -293,7 +293,7 @@ static int node_open(Node* n, int flags) {
     n->flags |= flags & LO_NONBLOCK;
     mutexLock(&g_open_lock);
     g_opening = n;
-    int fd = open("cordial:/", O_RDWR);
+    int fd = open("witchbrew:/", O_RDWR);
     g_opening = NULL;
     mutexUnlock(&g_open_lock);
     if (fd < 0) return -LE_MFILE;

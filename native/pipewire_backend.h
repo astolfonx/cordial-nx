@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace cordial::audio {
+namespace witchbrew::audio {
 
 /// True once a PipeWire session has been confirmed reachable: the library
 /// loaded, `pw_init` ran, and a core connection completed a round trip. The
@@ -82,8 +82,8 @@ struct DeviceInfo {
 /// as "no devices" rather than substituting a plausible-looking one.
 std::vector<DeviceInfo> enumerate_devices();
 
-/// The PipeWire sink Cordial plays into, as a `node.name`. Seeded from
-/// `CORDIAL_AUDIO_SINK` (set by the shell's Audio row) and replaced by
+/// The PipeWire sink Witchbrew plays into, as a `node.name`. Seeded from
+/// `WITCHBREW_AUDIO_SINK` (set by the shell's Audio row) and replaced by
 /// [`set_output_device`]. Returned by value, since it can change under the caller.
 ///
 /// Empty is the ordinary state: follow the session's default sink, *and keep
@@ -117,12 +117,12 @@ struct OutputSwitch {
 /// stayed). Streams opened later use the new value.
 OutputSwitch set_output_device(const std::string& name);
 
-/// The PipeWire source Cordial has been asked to record from, as a
+/// The PipeWire source Witchbrew has been asked to record from, as a
 /// `node.name`; empty is the ordinary state and means "follow the session's
 /// default source", the behaviour before there was a microphone picker.
 ///
 /// The input twin of [`configured_output_device`], with the same reasons: seeded
-/// once from `CORDIAL_AUDIO_SOURCE`, replaced by [`set_input_device`], one
+/// once from `WITCHBREW_AUDIO_SOURCE`, replaced by [`set_input_device`], one
 /// reader so a switch cannot come to mean two things in one process, and a
 /// `node.name` rather than an index or a description because it is the only one
 /// of the three that survives a replug and a rename.
@@ -168,7 +168,7 @@ std::string resolve_output_target(const std::string& requested);
 /// `audio_classes.cpp` logs this when the engine stops recording, and the
 /// test binary reads it to prove enumeration left it at zero. `pw-top` and
 /// the desktop's own microphone indicator are the independent checks; this
-/// is the one Cordial can make about itself.
+/// is the one Witchbrew can make about itself.
 uint32_t active_capture_streams();
 
 /// One playback stream, backed by one `pw_stream`. `opensles.cpp` owns one of
@@ -268,11 +268,11 @@ public:
     virtual uint64_t silence_cycles() const = 0;
 };
 
-/// The host backend this run will use, named the way `CORDIAL_AUDIO_HOST`
+/// The host backend this run will use, named the way `WITCHBREW_AUDIO_HOST`
 /// spells it. Read once, from one place, and announced at startup -- which was written here before it was true and became true on 2026-08-28, after a user set the variable, got silence, and had nothing to read that would tell them whether it had been seen.
 ///
-/// **A separate variable from `CORDIAL_AUDIO`, and ADR-023 says why.** That one
-/// selects which *Android* API FMOD reaches Cordial through — AAudio, OpenSL,
+/// **A separate variable from `WITCHBREW_AUDIO`, and ADR-023 says why.** That one
+/// selects which *Android* API FMOD reaches Witchbrew through — AAudio, OpenSL,
 /// or FMOD's Java path — and every combination of those with a host backend is
 /// meaningful. One variable for two orthogonal axes is a variable nobody can
 /// document.
@@ -287,7 +287,7 @@ const char* effective_backend_name();
 /// Whether sound can come out on this host, by whichever backend was resolved.
 ///
 /// **The predicate a one-way door must ask.** Asking `pipewire_available()`
-/// instead is what made `CORDIAL_AUDIO_HOST` inert on the machines that needed
+/// instead is what made `WITCHBREW_AUDIO_HOST` inert on the machines that needed
 /// it: the door closed on PipeWire's absence before the selector ever ran.
 bool host_backend_available();
 
@@ -317,11 +317,11 @@ bool alsa_available();
 /// An ALSA stream, or null on a build without the headers.
 std::unique_ptr<OutputStream> make_alsa_stream();
 
-/// Whether `/dev/dsp` (or `CORDIAL_AUDIO_DEVICE`) can be opened for playback.
+/// Whether `/dev/dsp` (or `WITCHBREW_AUDIO_DEVICE`) can be opened for playback.
 ///
 /// **The probe opens the device**, which on most OSS drivers is exclusive, so
 /// asking briefly takes sound from whatever holds it. Cached, and only reached
-/// when `CORDIAL_AUDIO_HOST=oss` names it -- see `oss_backend.cpp`.
+/// when `WITCHBREW_AUDIO_HOST=oss` names it -- see `oss_backend.cpp`.
 bool oss_available();
 
 /// An OSS output stream. `/dev/dsp` and three ioctls; no server, no library.
@@ -432,7 +432,7 @@ public:
     /// `channels`, from `target_node_name` if it is non-empty and from
     /// whatever PipeWire calls the default source otherwise.
     ///
-    /// **This is the only function in Cordial that opens the microphone.**
+    /// **This is the only function in Witchbrew that opens the microphone.**
     /// Every caller of it must be on a path the engine explicitly asked to
     /// record on: `AudioRecord.startRecording`, `WebRtcAudioRecord.startRecording`,
     /// OpenSL's recorder transition, or `AAudioStream_requestStart`.
@@ -459,7 +459,7 @@ public:
 
     /// Bytes the ring had to drop because the reader was too slow, since
     /// `open`. This is the capture side's *real* overrun count, and unlike
-    /// the playback side's it is one Cordial can see for itself: the ring is
+    /// the playback side's it is one Witchbrew can see for itself: the ring is
     /// ours, the reader is ours, and a reader that falls half a second behind
     /// loses samples here rather than at the server.
     ///
@@ -572,5 +572,5 @@ uint32_t fill_pcm(std::deque<PendingBuffer>& pending, uint8_t* dst, uint32_t wan
 
 } // namespace testing
 
-} // namespace cordial::audio
+} // namespace witchbrew::audio
 

@@ -1,4 +1,4 @@
-// The Java side of Cordial's framework layer.
+// The Java side of Witchbrew's framework layer.
 //
 // Roblox's native code calls out to Java for everything the platform is supposed
 // to answer. libjnivm hands it stub classes by default, which return null — and
@@ -14,7 +14,7 @@
 #include <jnivm.h>
 #include "quote_interface.h"
 #include "host_locale.h"
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 #include <cstdio>
 #include <sys/stat.h>
@@ -33,7 +33,7 @@
 
 /// Set when the engine reports `gameDidLeave`; taken by `game_launch::tick`.
 static std::atomic<bool> g_game_left{false};
-extern "C" int cordial_take_game_left() { return g_game_left.exchange(false, std::memory_order_acq_rel) ? 1 : 0; }
+extern "C" int witchbrew_take_game_left() { return g_game_left.exchange(false, std::memory_order_acq_rel) ? 1 : 0; }
 
 // ------------------------------------------------------- focused text box
 //
@@ -48,7 +48,7 @@ extern "C" int cordial_take_game_left() { return g_game_left.exchange(false, std
 /// The `NativeTextBoxInfo` the engine built for the box it is focusing, in the
 /// order its constructor takes its arguments: `(FFFFFZIIIIIIZZZ)`.
 ///
-/// Cordial needs it because on Android the engine does not draw a focused
+/// Witchbrew needs it because on Android the engine does not draw a focused
 /// TextBox's contents at all: the platform raises a transparent `EditText`
 /// (`RbxKeyboard`) over the GL surface and lets that paint the characters.
 ///
@@ -60,14 +60,14 @@ extern "C" int cordial_take_game_left() { return g_game_left.exchange(false, std
 /// `editable` is the likeliest candidate. Evidence:
 /// docs/analysis/log-text-entry.md.
 ///
-/// `CORDIAL_TEXTBOX_FONT_SLOT` (`font_slot` in
-/// `crates/cordial-runtime/src/android/editor_font.rs`) overrides the font slot,
+/// `WITCHBREW_TEXTBOX_FONT_SLOT` (`font_slot` in
+/// `crates/witchbrew-runtime/src/android/editor_font.rs`) overrides the font slot,
 /// default 9, in case a future build moves it.
 ///
 /// When a slot is settled, rename it here and in `RawTextBoxInfo` in
-/// `crates/cordial-linker-sys/src/lib.rs` together. A wrong name is worse than no
+/// `crates/witchbrew-linker-sys/src/lib.rs` together. A wrong name is worse than no
 /// name, because it would be believed.
-struct CordialTextBoxInfo {
+struct WitchbrewTextBoxInfo {
     float x, y, width, height, font_size;
     // The four `Z` slots are widened to `int` rather than kept as `jboolean`.
     // This struct is mirrored field-for-field on the Rust side, and a one-byte
@@ -88,7 +88,7 @@ struct CordialTextBoxInfo {
     // until 2026-09-26, which nothing here had ever checked against a real
     // `Right`- or `Center`-styled box (every capture so far reads `0`).
     // See `RawTextBoxInfo::x_alignment` in
-    // `crates/cordial-linker-sys/src/lib.rs` for the sources.
+    // `crates/witchbrew-linker-sys/src/lib.rs` for the sources.
     int x_alignment, y_alignment;
     int text_color;
     // Slots 9-11, named from the same constructor order as the two alignments.
@@ -102,14 +102,14 @@ std::mutex g_textbox_mutex;
 std::string g_textbox_text;
 /// The focused box's spec, and whether one was ever supplied. Guarded by
 /// `g_textbox_mutex` alongside the text, which it always arrives with.
-CordialTextBoxInfo g_textbox_info{};
+WitchbrewTextBoxInfo g_textbox_info{};
 bool g_textbox_info_known = false;
 /// The most recently constructed `NativeTextBoxInfo`, kept because the engine
 /// builds the object and hands it to `showKeyboard` as a separate step, and it
-/// is only at `showKeyboard` that Cordial learns a box has focus. Also the
+/// is only at `showKeyboard` that Witchbrew learns a box has focus. Also the
 /// fallback for the object arriving null there, which would otherwise lose the
 /// spec silently — the trace says which of the two supplied it.
-CordialTextBoxInfo g_textbox_last_built{};
+WitchbrewTextBoxInfo g_textbox_last_built{};
 bool g_textbox_last_built_known = false;
 /// Bumped on every focus change so the input side can tell "same box, keep
 /// editing" from "new box, reseed the buffer" without comparing handles — a
@@ -122,7 +122,7 @@ std::atomic<unsigned> g_textbox_generation{0};
 /// make `android::input`'s reseed logic treat every property change as a new
 /// box to type into, discarding whatever the user had queued. This counter
 /// exists only so `WaylandWindow::polled_textbox_info`
-/// (crates/cordial-runtime/src/android/wayland/textbox.rs) can tell "the geometry
+/// (crates/witchbrew-runtime/src/android/wayland/textbox.rs) can tell "the geometry
 /// this box last reported may be stale" from "nothing has happened", and skip
 /// its own poll interval when it has.
 std::atomic<unsigned> g_textbox_property_generation{0};
@@ -150,8 +150,8 @@ std::atomic<unsigned> g_engine_text_generation{0};
 /// match — was invisible in every capture this project holds. A trace that
 /// silently drops a field is worse than no trace of it: three of the four
 /// booleans were being argued about from a log that only ever showed two.
-void trace_textbox_info(const char* source, const CordialTextBoxInfo& i) {
-    cordial_logf(CORDIAL_LOG_TRACE, "input::text",
+void trace_textbox_info(const char* source, const WitchbrewTextBoxInfo& i) {
+    witchbrew_logf(WITCHBREW_LOG_TRACE, "input::text",
             "textbox spec from %s x=%g y=%g w=%g h=%g fontSize=%g "
             "multiline=%d xAlign=%d yAlign=%d textColor=%#x font=%d "
             "textInputType=%d returnKeyType=%d manualFocusRelease=%d "
@@ -165,18 +165,18 @@ void trace_textbox_info(const char* source, const CordialTextBoxInfo& i) {
 }
 } // namespace
 
-extern "C" void cordial_textbox_last_built(const CordialTextBoxInfo* info) {
+extern "C" void witchbrew_textbox_last_built(const WitchbrewTextBoxInfo* info) {
     if (!info) return;
     std::lock_guard<std::mutex> lock(g_textbox_mutex);
     g_textbox_last_built = *info;
     g_textbox_last_built_known = true;
 }
 
-extern "C" void cordial_textbox_focused(long long handle, const char* text,
-                                        const CordialTextBoxInfo* info) {
-    const bool trace = cordial_log_enabled(CORDIAL_LOG_TRACE, "input::text");
+extern "C" void witchbrew_textbox_focused(long long handle, const char* text,
+                                        const WitchbrewTextBoxInfo* info) {
+    const bool trace = witchbrew_log_enabled(WITCHBREW_LOG_TRACE, "input::text");
     if (trace) {
-        cordial_logf(CORDIAL_LOG_TRACE, "input::text", "textbox focused handle=%lld current=%zu bytes",
+        witchbrew_logf(WITCHBREW_LOG_TRACE, "input::text", "textbox focused handle=%lld current=%zu bytes",
                 handle, text ? strlen(text) : 0);
     }
     {
@@ -196,14 +196,14 @@ extern "C" void cordial_textbox_focused(long long handle, const char* text,
             // would be worse than admitting the gap: an editor styled from a
             // stale spec sits in the wrong place and looks like a layout bug
             // rather than a missing value.
-            g_textbox_info = CordialTextBoxInfo{};
+            g_textbox_info = WitchbrewTextBoxInfo{};
             g_textbox_info_known = false;
         }
         if (trace) {
             if (source) {
                 trace_textbox_info(source, g_textbox_info);
             } else {
-                cordial_logf(CORDIAL_LOG_TRACE, "input::text", "textbox spec unavailable");
+                witchbrew_logf(WITCHBREW_LOG_TRACE, "input::text", "textbox spec unavailable");
             }
         }
     }
@@ -211,8 +211,8 @@ extern "C" void cordial_textbox_focused(long long handle, const char* text,
     g_textbox_generation.fetch_add(1, std::memory_order_acq_rel);
 }
 
-extern "C" void cordial_textbox_blurred() {
-    cordial_logf(CORDIAL_LOG_TRACE, "input::text", "textbox blurred");
+extern "C" void witchbrew_textbox_blurred() {
+    witchbrew_logf(WITCHBREW_LOG_TRACE, "input::text", "textbox blurred");
     {
         // The spec goes with the focus. A caller that kept drawing an editor
         // from the last known geometry would leave one over an unfocused box.
@@ -225,15 +225,15 @@ extern "C" void cordial_textbox_blurred() {
 
 /// The focused box's handle, or 0 when nothing is focused. A 0 here is why
 /// text must not be sent at all, rather than sent to handle 0.
-extern "C" long long cordial_textbox_handle() {
+extern "C" long long witchbrew_textbox_handle() {
     return g_textbox_handle.load(std::memory_order_acquire);
 }
 
-extern "C" unsigned cordial_textbox_generation() {
+extern "C" unsigned witchbrew_textbox_generation() {
     return g_textbox_generation.load(std::memory_order_acquire);
 }
 
-extern "C" unsigned cordial_textbox_property_generation() {
+extern "C" unsigned witchbrew_textbox_property_generation() {
     return g_textbox_property_generation.load(std::memory_order_acquire);
 }
 
@@ -241,9 +241,9 @@ extern "C" unsigned cordial_textbox_property_generation() {
 /// counter and nothing else: whatever thread this arrives on (see that
 /// callback's own comment) gets no GTK call, no re-read of the box's
 /// geometry, and no lock beyond the atomic itself. The actual re-read
-/// happens on Cordial's own pump, the next time it looks.
-extern "C" void cordial_textbox_property_changed() {
-    cordial_logf(CORDIAL_LOG_TRACE, "input::text", "textbox property changed, generation now %u",
+/// happens on Witchbrew's own pump, the next time it looks.
+extern "C" void witchbrew_textbox_property_changed() {
+    witchbrew_logf(WITCHBREW_LOG_TRACE, "input::text", "textbox property changed, generation now %u",
             g_textbox_property_generation.load(std::memory_order_relaxed) + 1);
     g_textbox_property_generation.fetch_add(1, std::memory_order_acq_rel);
 }
@@ -252,8 +252,8 @@ extern "C" void cordial_textbox_property_changed() {
 /// `enginetext` verb, which is the only way to exercise the consumer without a
 /// signed-in session. Same rule as the property callback: it arrives on an
 /// engine worker thread, so it stores and bumps a counter and touches nothing
-/// else. Applying the text to a GTK widget happens on Cordial's own pump.
-extern "C" void cordial_textbox_engine_text_changed(const char* utf8) {
+/// else. Applying the text to a GTK widget happens on Witchbrew's own pump.
+extern "C" void witchbrew_textbox_engine_text_changed(const char* utf8) {
     {
         std::lock_guard<std::mutex> lock(g_textbox_mutex);
         g_engine_text = utf8 ? utf8 : "";
@@ -261,12 +261,12 @@ extern "C" void cordial_textbox_engine_text_changed(const char* utf8) {
             g_textbox_generation.load(std::memory_order_acquire);
     }
     // Length only: this is as often a password box as a search bar.
-    cordial_logf(CORDIAL_LOG_TRACE, "input::text", "engine text arrived, %zu bytes",
+    witchbrew_logf(WITCHBREW_LOG_TRACE, "input::text", "engine text arrived, %zu bytes",
             utf8 ? strlen(utf8) : 0);
     g_engine_text_generation.fetch_add(1, std::memory_order_acq_rel);
 }
 
-extern "C" unsigned cordial_textbox_engine_text_generation() {
+extern "C" unsigned witchbrew_textbox_engine_text_generation() {
     return g_engine_text_generation.load(std::memory_order_acquire);
 }
 
@@ -274,7 +274,7 @@ extern "C" unsigned cordial_textbox_engine_text_generation() {
 /// generation it arrived under through `*focus_generation`. Returns the full
 /// byte length, which may exceed `n - 1`: the caller retries with a bigger
 /// buffer rather than this truncating a box's contents silently.
-extern "C" int cordial_textbox_engine_text(char* buf, int n,
+extern "C" int witchbrew_textbox_engine_text(char* buf, int n,
                                            unsigned* focus_generation) {
     std::lock_guard<std::mutex> lock(g_textbox_mutex);
     if (focus_generation) *focus_generation = g_engine_text_focus_generation;
@@ -296,12 +296,12 @@ extern "C" int cordial_textbox_engine_text(char* buf, int n,
 static std::atomic<unsigned> g_games_loaded{0};
 static std::atomic<long long> g_last_place{0};
 
-extern "C" void cordial_note_game_loaded(long long place_id) {
+extern "C" void witchbrew_note_game_loaded(long long place_id) {
     g_games_loaded.fetch_add(1, std::memory_order_release);
     g_last_place.store(place_id, std::memory_order_release);
 }
 
-extern "C" unsigned cordial_games_loaded(void) {
+extern "C" unsigned witchbrew_games_loaded(void) {
     return g_games_loaded.load(std::memory_order_acquire);
 }
 
@@ -313,27 +313,27 @@ extern "C" unsigned cordial_games_loaded(void) {
 /// controls are (#29).
 static std::atomic<unsigned> g_experience_starts{0};
 
-extern "C" void cordial_note_experience_start(void) {
+extern "C" void witchbrew_note_experience_start(void) {
     g_experience_starts.fetch_add(1, std::memory_order_release);
 }
 
-extern "C" unsigned cordial_experience_starts(void) {
+extern "C" unsigned witchbrew_experience_starts(void) {
     return g_experience_starts.load(std::memory_order_acquire);
 }
 
 /// Whether the engine has announced `Home` as ready. The first Lua app reaches
 /// Home a few hundred milliseconds after the surface is handed over, and the
-/// startup freeze (#92) is decided by whether Cordial's
+/// startup freeze (#92) is decided by whether Witchbrew's
 /// `postClientSettingsLoadedInitialization3` lands before or after the render
 /// job's first step, which follows that announcement by about 30 ms. Counted so
 /// the post can be held until after it.
 static std::atomic<unsigned> g_home_ready{0};
 
-extern "C" void cordial_note_home_ready(void) {
+extern "C" void witchbrew_note_home_ready(void) {
     g_home_ready.fetch_add(1, std::memory_order_release);
 }
 
-extern "C" unsigned cordial_home_ready(void) {
+extern "C" unsigned witchbrew_home_ready(void) {
     return g_home_ready.load(std::memory_order_acquire);
 }
 
@@ -347,40 +347,40 @@ extern "C" unsigned cordial_home_ready(void) {
 /// presents for a minute, against 2935 with no post at all).
 static std::atomic<unsigned> g_home_interactive{0};
 
-extern "C" void cordial_note_home_interactive(void) {
+extern "C" void witchbrew_note_home_interactive(void) {
     g_home_interactive.fetch_add(1, std::memory_order_release);
 }
 
-extern "C" unsigned cordial_home_interactive(void) {
+extern "C" unsigned witchbrew_home_interactive(void) {
     return g_home_interactive.load(std::memory_order_acquire);
 }
 
-/// How many times the engine has said its flag load failed. Cordial's own
+/// How many times the engine has said its flag load failed. Witchbrew's own
 /// bootstrap delivers settings and flags and the engine answers
 /// `onFlagsFailed` when it has no usable flag cache; with a valid cache it
 /// answers `onFlagsLoaded` instead and starts its Lua app on its own at the
 /// first `onStart`, without waiting for the post-settings call. Which of the
-/// two a launch gets is what `CORDIAL_POST_AFTER_HOME_MS` must know (#92).
+/// two a launch gets is what `WITCHBREW_POST_AFTER_HOME_MS` must know (#92).
 static std::atomic<unsigned> g_flags_failed{0};
 
-extern "C" void cordial_note_flags_failed(void) {
+extern "C" void witchbrew_note_flags_failed(void) {
     g_flags_failed.fetch_add(1, std::memory_order_release);
 }
 
-extern "C" unsigned cordial_flags_failed(void) {
+extern "C" unsigned witchbrew_flags_failed(void) {
     return g_flags_failed.load(std::memory_order_acquire);
 }
 
-extern "C" long long cordial_last_place(void) {
+extern "C" long long witchbrew_last_place(void) {
     return g_last_place.load(std::memory_order_acquire);
 }
 
 /// Copy the focused box's spec into `*out`. Returns 1 when one is known, 0
 /// otherwise — and 0 has to mean "do not style anything from this", because
 /// `*out` is left untouched rather than zeroed. A box at (0, 0) sized 0x0 is
-/// indistinguishable from a box Cordial was never told about, and only one of
+/// indistinguishable from a box Witchbrew was never told about, and only one of
 /// those is worth drawing an editor for.
-extern "C" int cordial_textbox_info(CordialTextBoxInfo* out) {
+extern "C" int witchbrew_textbox_info(WitchbrewTextBoxInfo* out) {
     if (!out) return 0;
     std::lock_guard<std::mutex> lock(g_textbox_mutex);
     if (!g_textbox_info_known) return 0;
@@ -392,17 +392,17 @@ extern "C" int cordial_textbox_info(CordialTextBoxInfo* out) {
 /// the order `NativeTextBoxInfo.<init>` takes them.
 ///
 /// It exists because the obvious test — hand a Rust-built struct to
-/// `cordial_textbox_focused` and read it back — proves only that `memcpy`
+/// `witchbrew_textbox_focused` and read it back — proves only that `memcpy`
 /// works. That version was written first and passed with the Rust mirror
 /// deliberately shifted by one field, which is precisely the bug it was meant
 /// to catch. Naming the members on this side and naming them again on the
 /// other is what makes the two layouts have to agree.
-extern "C" void cordial_textbox_test_focus(long long handle, const char* text,
+extern "C" void witchbrew_textbox_test_focus(long long handle, const char* text,
                                            float s0, float s1, float s2, float s3,
                                            float s4, int s5, int s6, int s7, int s8,
                                            int s9, int s10, int s11, int s12, int s13,
                                            int s14) {
-    CordialTextBoxInfo info{};
+    WitchbrewTextBoxInfo info{};
     info.x = s0;
     info.y = s1;
     info.width = s2;
@@ -418,12 +418,12 @@ extern "C" void cordial_textbox_test_focus(long long handle, const char* text,
     info.manual_focus_release = s12;
     info.text_wrapped = s13;
     info.z14 = s14;
-    cordial_textbox_focused(handle, text, &info);
+    witchbrew_textbox_focused(handle, text, &info);
 }
 
 /// Copy the focused box's current contents into `buf`. Returns the number of
 /// bytes written, not counting the NUL.
-extern "C" int cordial_textbox_text(char* buf, int n) {
+extern "C" int witchbrew_textbox_text(char* buf, int n) {
     if (!buf || n <= 0) return 0;
     std::lock_guard<std::mutex> lock(g_textbox_mutex);
     int len = static_cast<int>(g_textbox_text.size());
@@ -433,7 +433,7 @@ extern "C" int cordial_textbox_text(char* buf, int n) {
     return len;
 }
 
-namespace cordial {
+namespace witchbrew {
 
 using jnivm::Class;
 using jnivm::ENV;
@@ -501,7 +501,7 @@ public:
         auto p = std::make_shared<DeviceStaticParams>();
         // Desktop values, deliberately, with one exception below. Roblox reads
         // this once and believes it for the session, so it is the single most
-        // load-bearing place to be honest about what Cordial is. Claiming to be
+        // load-bearing place to be honest about what Witchbrew is. Claiming to be
         // a particular phone would invite device-specific workarounds that do
         // not apply here.
         //
@@ -514,12 +514,12 @@ public:
         // `OS Ver. = 13, Lvl = 33`. The default path reached Vulkan with either
         // value in two control runs.
         p->osVersion       = str("33");
-        p->deviceName      = str("Cordial");
-        p->manufacturer    = str("Cordial");
-        p->deviceSku       = str("cordial");
-        p->socModel        = str("cordial");
+        p->deviceName      = str("Witchbrew");
+        p->manufacturer    = str("Witchbrew");
+        p->deviceSku       = str("witchbrew");
+        p->socModel        = str("witchbrew");
         p->appBuildVariant = str("release");
-        // Left as the client's own version until Cordial reads it from the APK
+        // Left as the client's own version until Witchbrew reads it from the APK
         // manifest; a wrong value here shows up in telemetry and support threads.
         p->appVersion      = str("");
         p->cpu64Bit        = true;
@@ -543,7 +543,7 @@ public:
 /// `com.roblox.engine.jni.model.NativeTextBoxInfo`
 ///
 /// The spec for the editor Android lays over the focused text box. See
-/// `CordialTextBoxInfo` at the top of this file for what the fourteen values
+/// `WitchbrewTextBoxInfo` at the top of this file for what the fourteen values
 /// are, what is established about their order and what is not, and why an
 /// editor is needed on a machine with no on-screen keyboard.
 class NativeTextBoxInfo : public Object {
@@ -552,12 +552,12 @@ public:
     /// `showKeyboard` is handed the object itself, so reading them back off it
     /// is exact where the process-wide "most recently built" slot is only a
     /// good guess about which box the engine meant.
-    CordialTextBoxInfo spec{};
+    WitchbrewTextBoxInfo spec{};
     bool spec_known = false;
 
     // The engine constructs one of these and hands it to `showKeyboard`. These are
     // the numbers that say where the box is on screen and how its text should
-    // look, so Cordial needs them to position and style its editor. An unresolved
+    // look, so Witchbrew needs them to position and style its editor. An unresolved
     // constructor can also leave a pending exception that later JNI calls on the
     // thread trip over.
     /// **Fifteen arguments, ending in three booleans.** One argument short is a
@@ -565,7 +565,7 @@ public:
     /// passes null to `showKeyboard`, and focused text is invisible until the box
     /// loses focus.
     ///
-    /// Take the descriptor from a `CORDIAL_JNI_TRACE=1 cargo build`, which prints
+    /// Take the descriptor from a `WITCHBREW_JNI_TRACE=1 cargo build`, which prints
     /// the one the engine looked up, and not from `--dump-classes`, which shows
     /// libjnivm's own receiver convention. Reach for that trace whenever a hook
     /// silently does nothing.
@@ -576,8 +576,8 @@ public:
         jboolean manual_focus_release, jboolean text_wrapped, jboolean z14) {
         auto o = std::make_shared<NativeTextBoxInfo>();
         // Positional, because that is what the constructor is. Every slot but
-        // the fifteenth has a name now; see `CordialTextBoxInfo`.
-        o->spec = CordialTextBoxInfo{
+        // the fifteenth has a name now; see `WitchbrewTextBoxInfo`.
+        o->spec = WitchbrewTextBoxInfo{
             f0, f1, f2, f3, f4,
             multiline ? 1 : 0,
             x_alignment, y_alignment, text_color, font, text_input_type,
@@ -585,7 +585,7 @@ public:
             manual_focus_release ? 1 : 0, text_wrapped ? 1 : 0, z14 ? 1 : 0,
         };
         o->spec_known = true;
-        cordial_textbox_last_built(&o->spec);
+        witchbrew_textbox_last_built(&o->spec);
         return o;
     }
 
@@ -597,7 +597,7 @@ public:
     /// the window. mocktail's `jnivm.cc` lists this descriptor and names the four
     /// `paddingLeft`, `paddingTop`, `paddingRight` and `paddingBottom`.
     ///
-    /// **The padding is accepted and not used.** `CordialTextBoxInfo` is mirrored
+    /// **The padding is accepted and not used.** `WitchbrewTextBoxInfo` is mirrored
     /// field for field in Rust and the editor insets its own text, so carrying
     /// four more numbers would change both for a few pixels. INFERRED: that the
     /// four are padding; the names are mocktail's and were not checked here
@@ -650,7 +650,7 @@ public:
 // the engine's own threads, so it is guarded.
 //
 // Nothing here prints a username or a user id at any verbosity. A username is a
-// person; `crates/cordial-runtime/src/identity.rs` carries the rest of that
+// person; `crates/witchbrew-runtime/src/identity.rs` carries the rest of that
 // reasoning and is the only place these values are written down.
 
 namespace {
@@ -664,7 +664,7 @@ bool g_identity_under13 = false;
 bool g_identity_subscription = false;
 
 // Atomic rather than under `g_identity_mutex`: the login sink calls back into
-// `cordial_identity_publish`, which takes that mutex, so reading the pointer
+// `witchbrew_identity_publish`, which takes that mutex, so reading the pointer
 // under it would deadlock the first time anybody signed in.
 std::atomic<void (*)(const char*)> g_identity_login_sink{nullptr};
 std::atomic<void (*)()> g_identity_logout_sink{nullptr};
@@ -733,7 +733,7 @@ bool identity_known() {
     return g_identity_known;
 }
 
-/// `CORDIAL_LOG=identity=trace`: name each mirror the engine asks, and never the
+/// `WITCHBREW_LOG=identity=trace`: name each mirror the engine asks, and never the
 /// answer.
 ///
 /// This exists because filling the mirrors in was not enough on its own and
@@ -742,15 +742,15 @@ bool identity_known() {
 /// same symptom, which is a landing page. It reports the *field*, and whether an
 /// identity was known at the time; a username or a user id never reaches it.
 void trace_identity(const char* field) {
-    static const bool on = cordial_log_enabled(CORDIAL_LOG_TRACE, "identity");
+    static const bool on = witchbrew_log_enabled(WITCHBREW_LOG_TRACE, "identity");
     if (!on) return;
-    cordial_logf(CORDIAL_LOG_TRACE, "identity", "identity asked: %s (%s)", field,
+    witchbrew_logf(WITCHBREW_LOG_TRACE, "identity", "identity asked: %s (%s)", field,
             identity_known() ? "signed in" : "nobody");
 }
 
-/// What Cordial answers when the engine asks which platform it is running on.
+/// What Witchbrew answers when the engine asks which platform it is running on.
 ///
-/// It follows the profile's device identity (`CORDIAL_DEVICE_PROFILE`, see
+/// It follows the profile's device identity (`WITCHBREW_DEVICE_PROFILE`, see
 /// `device_identity()` in `native/init_params.cpp`): `pc-windows-11`, the default,
 /// answers `Windows`; `android-tablet` and `roblox-app` answer `Android`. All are
 /// the engine's own `Enum.Platform` tokens. Answering `Linux` would contradict the
@@ -761,12 +761,12 @@ void trace_identity(const char* field) {
 /// It is also not established to affect the missing theme selector. See
 /// docs/analysis/platform-identity.md.
 ///
-/// `CORDIAL_PLATFORM_NAME=<name>` overrides it.
+/// `WITCHBREW_PLATFORM_NAME=<name>` overrides it.
 const char* device_platform_name();  // native/init_params.cpp
 
 const char* platform_name() {
     static const std::string v = [] {
-        const char* e = getenv("CORDIAL_PLATFORM_NAME");
+        const char* e = getenv("WITCHBREW_PLATFORM_NAME");
         return (e && *e) ? std::string(e) : std::string(device_platform_name());
     }();
     return v.c_str();
@@ -785,14 +785,14 @@ public:
     /// `NativeHelper::onGameLoaded` in `init_params.cpp` for why the pair is
     /// being answered and what is not yet established about it.
     static void gameLoadedCallback(ENV*, Class*, jlong place_id) {
-        cordial_logf(CORDIAL_LOG_INFO, "roblox", "gameLoadedCallback: place %lld",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "gameLoadedCallback: place %lld",
                 static_cast<long long>(place_id));
         // Recorded, not only printed, so the join watchdog in `looper::pump`
-        // has something to wait for. A join Cordial started and the engine
+        // has something to wait for. A join Witchbrew started and the engine
         // never completed is otherwise invisible: the pump keeps running, the
         // window keeps presenting the place it was already on, and the user is
         // left looking at a screen that simply never changes.
-        cordial_note_game_loaded(static_cast<long long>(place_id));
+        witchbrew_note_game_loaded(static_cast<long long>(place_id));
     }
 
     static std::shared_ptr<DeviceStaticParams> getDeviceStaticParams(ENV*, Class*) {
@@ -818,7 +818,7 @@ public:
     // `Object` would silently never match.
     //
     // The `NativeTextBoxInfo` says where the box is and how its text is drawn,
-    // which Cordial needs because the engine does not paint a focused box's
+    // which Witchbrew needs because the engine does not paint a focused box's
     // contents.
     static void showKeyboard(ENV*, Class*, jlong handle, jboolean,
                              std::shared_ptr<jnivm::Array<jbyte>> current,
@@ -835,19 +835,19 @@ public:
         // engine actually named. A null falls back to the last one constructed
         // rather than to nothing, because an unmatched hook here would look
         // exactly like a box with no spec.
-        const CordialTextBoxInfo* spec =
+        const WitchbrewTextBoxInfo* spec =
             (info && info->spec_known) ? &info->spec : nullptr;
         // Separates the two ways this arrives empty, which look identical from
         // "textbox spec unavailable" and lead somewhere completely different: a
         // null object means the engine had nothing to give, while an object
         // whose spec is unknown means our `<init>` hook never matched and the
         // fourteen values went past us.
-        cordial_logf(CORDIAL_LOG_TRACE, "input::text", "showKeyboard: info=%s spec_known=%s",
+        witchbrew_logf(WITCHBREW_LOG_TRACE, "input::text", "showKeyboard: info=%s spec_known=%s",
                 info ? "object" : "NULL",
                 info ? (info->spec_known ? "true" : "false") : "n/a");
-        cordial_textbox_focused(handle, text.c_str(), spec);
+        witchbrew_textbox_focused(handle, text.c_str(), spec);
     }
-    static void hideKeyboard(ENV*, Class*) { cordial_textbox_blurred(); }
+    static void hideKeyboard(ENV*, Class*) { witchbrew_textbox_blurred(); }
 
     // In-app purchases go through Google Play Billing, which does not exist here.
     // Silently doing nothing is the honest behaviour: the alternative is
@@ -860,14 +860,14 @@ public:
                                                 std::shared_ptr<String>) {}
 
     static void exitGameWithError(ENV*, Class*, jint code) {
-        cordial_logf(CORDIAL_LOG_WARN, "roblox", "exitGameWithError(%d)", code);
+        witchbrew_logf(WITCHBREW_LOG_WARN, "roblox", "exitGameWithError(%d)", code);
     }
     static void gameDidLeave(ENV*, Class*) {
         // Spec §9a called this `onLeave` in the plugin event schema, and hung
         // "close when you leave an experience" off it. Neither was built: there
         // is no such core event, and nothing subscribes. This is still the right
         // place for both, which is why the note stays.
-        cordial_logf(CORDIAL_LOG_INFO, "roblox", "gameDidLeave");
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "gameDidLeave");
         // On Android this reaches `ExperienceSession`, whose ending gives the
         // app half its surface back. Under --app-bridge `game_launch::tick`
         // plays that part, from the looper, when it sees this flag.
@@ -878,7 +878,7 @@ public:
     // The engine notifies Java when the focused Lua text box changes, and when one
     // of its properties does. Android draws the box's text with a real `EditText`,
     // and these keep that widget in sync (docs/analysis/log-text-entry.md).
-    // Cordial is that widget (`host_window.rs`'s text overlay).
+    // Witchbrew is that widget (`host_window.rs`'s text overlay).
     //
     // `onLuaTextBoxChangedCallback(String)` hands the engine's text to the editor;
     // without it a chat box keeps what Enter already sent and the next keystroke
@@ -888,26 +888,26 @@ public:
     //
     // Idea, not code, from mocktail's
     // `RobloxTextEditor::ReplaceFocusedTextFromEngine` (Apache-2.0): treat this
-    // callback as authoritative, and recognise the engine reflecting text Cordial
+    // callback as authoritative, and recognise the engine reflecting text Witchbrew
     // itself just sent.
     static void onLuaTextBoxChangedCallback(ENV*, Class*, std::shared_ptr<String> text) {
-        cordial_textbox_engine_text_changed(text ? text->c_str() : "");
+        witchbrew_textbox_engine_text_changed(text ? text->c_str() : "");
     }
-    // Does not arrive on Cordial's GTK main loop, or even on the engine's
+    // Does not arrive on Witchbrew's GTK main loop, or even on the engine's
     // main thread -- confirmed 2026-09-16 by logging `gettid()` and the
-    // calling thread's `pthread_getname_np` name under `CORDIAL_TRACE_TEXT=1`
+    // calling thread's `pthread_getname_np` name under `WITCHBREW_TRACE_TEXT=1`
     // while cycling fullscreen with a Create Account username field focused
     // (a resize is what the box's own responsive layout reacts to). Both
     // firings printed the same tid, named `RBX Worker A` -- one of the
     // engine's own job-system pool threads, not `Main` and not anything
-    // Cordial spawns. That is exactly why this only bumps an atomic rather
+    // Witchbrew spawns. That is exactly why this only bumps an atomic rather
     // than re-reading geometry or touching GTK here:
-    // `cordial_textbox_property_changed` does no engine work and takes no
+    // `witchbrew_textbox_property_changed` does no engine work and takes no
     // lock beyond the counter itself, and the actual re-read happens later,
-    // on Cordial's own pump, which is the only thread anything here may
+    // on Witchbrew's own pump, which is the only thread anything here may
     // safely call into GTK from.
     static void onLuaTextBoxPropertyChangedCallback(ENV*, Class*) {
-        cordial_textbox_property_changed();
+        witchbrew_textbox_property_changed();
     }
     static void listenToMotionEvents(ENV*, Class*, std::shared_ptr<String>) {}
     static void screenOrientationChanged(ENV*, Class*, jint) {}
@@ -941,8 +941,8 @@ public:
     /// which logs the same two arguments as `openWebView_`.
     static void openNativeOverlay(ENV*, Class*, std::shared_ptr<String> url,
                                   std::shared_ptr<String> title) {
-        cordial_logf(CORDIAL_LOG_WARN, "webview",
-                "web view requested, and Cordial has none: %s (title: %s)",
+        witchbrew_logf(WITCHBREW_LOG_WARN, "webview",
+                "web view requested, and Witchbrew has none: %s (title: %s)",
                 url ? url_without_query(*url).c_str() : "(null)",
                 title ? title->c_str() : "");
     }
@@ -967,25 +967,25 @@ public:
                           data ? static_cast<const std::string&>(*data) : std::string());
     }
 
-    /// The body of the hook above, split out so `cordial_app_bridge_test_fire`
+    /// The body of the hook above, split out so `witchbrew_app_bridge_test_fire`
     /// can run exactly this path without a JNI call to carry the arguments.
     static void dispatchAppBridge(const std::string& kind, const std::string& payload) {
         if (kind == "OPEN_CAPTCHA_VIEW") {
-            cordial_logf(CORDIAL_LOG_INFO, "roblox", "app bridge: OPEN_CAPTCHA_VIEW <payload elided, %zu bytes>",
+            witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "app bridge: OPEN_CAPTCHA_VIEW <payload elided, %zu bytes>",
                     payload.size());
             if (auto* sink = g_app_bridge_sink.load(std::memory_order_acquire)) {
                 sink(kind.c_str(), payload.c_str());
             } else {
-                cordial_logf(CORDIAL_LOG_WARN, "roblox",
+                witchbrew_logf(WITCHBREW_LOG_WARN, "roblox",
                         "app bridge: nothing is listening for OPEN_CAPTCHA_VIEW, so the "
                         "security check cannot be shown");
             }
             return;
         }
-        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "app bridge: %s %s", kind.c_str(), payload.c_str());
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "app bridge: %s %s", kind.c_str(), payload.c_str());
     }
 
-    /// The one notification Cordial acts on rather than only prints.
+    /// The one notification Witchbrew acts on rather than only prints.
     ///
     /// `DID_LOG_IN` carries the fields `NativeUserJavaInterface` and
     /// `StartAppParams` want (`username`, `userId`, `displayName`,
@@ -1013,7 +1013,7 @@ public:
             // The payload is a username, a display name and a user id — a real
             // person — so its size is reported and its content is not. This
             // used to be printed whole, which is the leak this line replaces.
-            cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "datamodel notification: %s <identity elided, %zu bytes>",
+            witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "datamodel notification: %s <identity elided, %zu bytes>",
                     kind.c_str(), payload.size());
             if (auto* sink = g_identity_login_sink.load(std::memory_order_acquire)) {
                 sink(payload.c_str());
@@ -1021,13 +1021,13 @@ public:
             return;
         }
         if (logout) {
-            cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "datamodel notification: %s", kind.c_str());
+            witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "datamodel notification: %s", kind.c_str());
             if (auto* sink = g_identity_logout_sink.load(std::memory_order_acquire)) {
                 sink();
             }
             return;
         }
-        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "datamodel notification: %s %s",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "datamodel notification: %s %s",
                 type ? type->c_str() : "(null)", payload.c_str());
 
         if (kind == "APP_READY") {
@@ -1040,7 +1040,7 @@ public:
             }
         }
         if (kind == "HOME_PAGE_INTERACTIVE") {
-            cordial_note_home_interactive();
+            witchbrew_note_home_interactive();
         }
     }
 
@@ -1055,7 +1055,7 @@ public:
     /// engine one thing and Roblox's servers another the moment one does. The
     /// engine carries on with the agent `InitParams.userAgent` already gave it.
     static void getWebViewUserAgent(ENV*, Class*) {
-        cordial_logf(CORDIAL_LOG_INFO, "webview",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "webview",
                 "web view user agent requested; unanswered, because "
                 "there is no web view to ask (see docs/analysis/webview-surface.md)");
     }
@@ -1093,7 +1093,7 @@ public:
 ///
 /// Roblox distinguishes three locales: the system's, the one the account is set
 /// to, and the one the current experience is running in. Only the first is
-/// Cordial's to answer; the other two are account and session state it does not
+/// Witchbrew's to answer; the other two are account and session state it does not
 /// have, so they mirror the system locale until auth exists.
 class NativeLocaleJavaInterface : public Object {
 public:
@@ -1249,13 +1249,13 @@ public:
 /// See docs/design/instances-and-launch.md §4.
 /// Set from Rust, which is the only side that knows which profile is active.
 ///
-/// Empty until `cordial_set_files_dir` runs, which is the state the fallback
+/// Empty until `witchbrew_set_files_dir` runs, which is the state the fallback
 /// below exists for.
 std::string g_files_dir;
 
 const char* files_dir() {
     static const std::string dir = [] {
-        if (const char* override = getenv("CORDIAL_FILES_DIR")) {
+        if (const char* override = getenv("WITCHBREW_FILES_DIR")) {
             return std::string(override);
         }
         // What Rust passed to `nativeSetFilesDirectory`, when it has.
@@ -1272,10 +1272,10 @@ const char* files_dir() {
         }
         // Pre-ADR-012 layout, kept only as the last resort for a caller that
         // runs before the setter. ADR-012 moved storage to
-        // `cordial/profiles/<name>/` and this path names neither the new layout
+        // `witchbrew/profiles/<name>/` and this path names neither the new layout
         // nor any particular profile, so anything that reaches it is answering
         // about a directory the client is not using.
-        auto path = base + "/cordial/instances/default/data";
+        auto path = base + "/witchbrew/instances/default/data";
         // Roblox assumes the directory exists; on Android the platform made it.
         std::string acc;
         for (size_t i = 1; i <= path.size(); i++) {
@@ -1291,20 +1291,20 @@ const char* files_dir() {
 
 /// Tell the framework layer which files directory the active profile uses.
 ///
-/// C++ cannot work this out: storage is `cordial/profiles/<name>/` (ADR-012), and
+/// C++ cannot work this out: storage is `witchbrew/profiles/<name>/` (ADR-012), and
 /// the name is a `--profile` decision only Rust has.
 ///
 /// **`files_dir()` latches on first use**, so this has to run before anything
 /// asks. Rust calls it beside `nativeSetFilesDirectory`, with the same value, so
 /// the engine and the framework layer cannot disagree.
-extern "C" void cordial_set_files_dir(const char* dir) {
+extern "C" void witchbrew_set_files_dir(const char* dir) {
     g_files_dir = dir ? dir : "";
 }
 
 /// `com.roblox.engine.jni.reporter.SessionReporterJavaInterface`
 ///
 /// Crash and session telemetry. The reporting entry points are deliberately
-/// inert — Cordial is not going to forward a user's session data to an analytics
+/// inert — Witchbrew is not going to forward a user's session data to an analytics
 /// endpoint on their behalf — but the getters have to answer, because the engine
 /// uses `getFilesDir` for real storage and not merely for reports.
 class SessionReporterJavaInterface : public Object {
@@ -1347,9 +1347,9 @@ public:
 
 /// `com.roblox.engine.jni.video.MediaCodecInfoUtils`
 ///
-/// Hardware video codecs, which on Android come from MediaCodec. Cordial has no
+/// Hardware video codecs, which on Android come from MediaCodec. Witchbrew has no
 /// MediaCodec: `libmediandk` is entirely stubbed. Reporting none is correct
-/// rather than merely convenient — claiming a codec Cordial cannot decode would
+/// rather than merely convenient — claiming a codec Witchbrew cannot decode would
 /// fail later, inside video playback, with no way back to this decision.
 class MediaCodecInfoUtils : public Object {
 public:
@@ -1390,14 +1390,14 @@ public:
 
 jint BuildVersion::SDK_INT = 33;
 
-} // namespace cordial
+} // namespace witchbrew
 
 // Defined in accessibility.cpp — kept in its own file rather than added to
 // this one because it answers a platform surface (`android.view.accessibility.*`)
 // nothing else here touches, and because its own header comment is long
 // enough (the push-vs-pull accessibility-tree question) that folding it into
 // this file's already-long one would bury it.
-namespace cordial {
+namespace witchbrew {
 void register_accessibility_classes(jnivm::ENV* env);
 }
 
@@ -1405,7 +1405,7 @@ void register_accessibility_classes(jnivm::ENV* env);
 // one surface (`com.roblox.universalapp.cookie.*`) whose header comment has to
 // carry the measurement that a session is not persisted anywhere on disk by
 // the engine itself, which is long and does not belong in this file's preamble.
-namespace cordial {
+namespace witchbrew {
 void register_cookie_classes(jnivm::ENV* env);
 }
 
@@ -1414,7 +1414,7 @@ void register_cookie_classes(jnivm::ENV* env);
 // exist while Roblox is not recording, and that rule has to be the first thing
 // anyone editing the microphone path reads rather than a paragraph buried in
 // this file's preamble.
-namespace cordial {
+namespace witchbrew {
 void register_audio_classes(jnivm::ENV* env);
 }
 
@@ -1424,7 +1424,7 @@ void register_audio_classes(jnivm::ENV* env);
 // Java uses it — and that copying out of an experience arrives as a message-bus
 // publish instead. That is the first thing anyone who goes looking for a
 // clipboard class needs to read, and it would be buried here.
-namespace cordial {
+namespace witchbrew {
 void register_clipboard_classes(jnivm::ENV* env);
 }
 
@@ -1434,17 +1434,17 @@ void register_clipboard_classes(jnivm::ENV* env);
 // `ILocalStorageHandlerCore`/`IPlatformLocalStorageHandler` (this), which
 // `docs/analysis/flag-init.md` §12 spent a session establishing and which
 // belongs next to the code it explains rather than buried here.
-namespace cordial {
+namespace witchbrew {
 void register_local_storage_classes(jnivm::ENV* env);
 }
 
 // Defined in platform_classes.cpp. Separate because its header comment has to
 // carry the direction-of-call reasoning for `ActivityThread`/`Application` —
 // why the engine's own native code reaches for a `Context` this way rather
-// than through the app's Java bootstrap Cordial never runs — and the account
+// than through the app's Java bootstrap Witchbrew never runs — and the account
 // of which of the fork's requested classes were checked against the dex and
 // found absent, neither of which belongs buried in this file's preamble.
-namespace cordial {
+namespace witchbrew {
 void register_platform_classes(jnivm::ENV* env);
 }
 
@@ -1453,13 +1453,13 @@ void register_platform_classes(jnivm::ENV* env);
 // declaration-only reader this task added alongside `dex_method.py`) and what
 // is and is not confirmed about them without a live run to watch, neither of
 // which belongs buried in this file's preamble.
-namespace cordial {
+namespace witchbrew {
 void register_battery_classes(jnivm::ENV* env);
 }
 
 // -------------------------------------------------------- the identity, in and out
 //
-// Cordial's own boundary, not Roblox's: `crates/cordial-runtime/src/identity.rs`
+// Witchbrew's own boundary, not Roblox's: `crates/witchbrew-runtime/src/identity.rs`
 // owns the profile directory, the parse and the file, and this side owns the
 // mirrors the engine reads. Split there rather than parsing JSON here for the
 // same reason `cookies.cpp` hands out a host and keeps the jar — the half that
@@ -1470,17 +1470,17 @@ void register_battery_classes(jnivm::ENV* env);
 /// and again on every `DID_LOG_IN`.
 ///
 /// Copies out of both pointers before returning, so the caller may free them.
-extern "C" void cordial_identity_publish(long long user_id, const char* username,
+extern "C" void witchbrew_identity_publish(long long user_id, const char* username,
                                          const char* display_name, long long membership_type,
                                          int is_under13, int has_subscription) {
-    std::lock_guard<std::mutex> lock(cordial::g_identity_mutex);
-    cordial::g_identity_user_id = static_cast<jlong>(user_id);
-    cordial::g_identity_username = username ? username : "";
-    cordial::g_identity_display_name = display_name ? display_name : "";
-    cordial::g_identity_membership = static_cast<jint>(membership_type);
-    cordial::g_identity_under13 = is_under13 != 0;
-    cordial::g_identity_subscription = has_subscription != 0;
-    cordial::g_identity_known = true;
+    std::lock_guard<std::mutex> lock(witchbrew::g_identity_mutex);
+    witchbrew::g_identity_user_id = static_cast<jlong>(user_id);
+    witchbrew::g_identity_username = username ? username : "";
+    witchbrew::g_identity_display_name = display_name ? display_name : "";
+    witchbrew::g_identity_membership = static_cast<jint>(membership_type);
+    witchbrew::g_identity_under13 = is_under13 != 0;
+    witchbrew::g_identity_subscription = has_subscription != 0;
+    witchbrew::g_identity_known = true;
 }
 
 /// Put the mirrors back to reporting nobody.
@@ -1488,30 +1488,30 @@ extern "C" void cordial_identity_publish(long long user_id, const char* username
 /// Everything is reset, not just the id. A leftover username with a zeroed id
 /// is a self-contradicting client, and the engine reads the two through
 /// different calls at different times, so it would see exactly that.
-extern "C" void cordial_identity_clear() {
-    std::lock_guard<std::mutex> lock(cordial::g_identity_mutex);
-    cordial::g_identity_user_id = 0;
-    cordial::g_identity_username.clear();
-    cordial::g_identity_display_name.clear();
-    cordial::g_identity_membership = 0;
-    cordial::g_identity_under13 = false;
-    cordial::g_identity_subscription = false;
-    cordial::g_identity_known = false;
+extern "C" void witchbrew_identity_clear() {
+    std::lock_guard<std::mutex> lock(witchbrew::g_identity_mutex);
+    witchbrew::g_identity_user_id = 0;
+    witchbrew::g_identity_username.clear();
+    witchbrew::g_identity_display_name.clear();
+    witchbrew::g_identity_membership = 0;
+    witchbrew::g_identity_under13 = false;
+    witchbrew::g_identity_subscription = false;
+    witchbrew::g_identity_known = false;
 }
 
 /// Install the sinks `onDataModelNotificationCallback` reports through, or
 /// clear them with null.
 ///
 /// Separate from class registration so the control run — same binary,
-/// `CORDIAL_SKIP_IDENTITY=1` — differs in exactly whether anything is
+/// `WITCHBREW_SKIP_IDENTITY=1` — differs in exactly whether anything is
 /// listening, rather than in whether the engine's callback resolves at all.
-/// That is the same split `cordial_cookies_set_host_sink` makes, and for the
+/// That is the same split `witchbrew_cookies_set_host_sink` makes, and for the
 /// same reason: a behavioural difference must not be confusable with a
 /// registration failure.
-extern "C" void cordial_identity_set_sinks(void (*on_login)(const char*),
+extern "C" void witchbrew_identity_set_sinks(void (*on_login)(const char*),
                                            void (*on_logout)()) {
-    cordial::g_identity_login_sink.store(on_login, std::memory_order_release);
-    cordial::g_identity_logout_sink.store(on_logout, std::memory_order_release);
+    witchbrew::g_identity_login_sink.store(on_login, std::memory_order_release);
+    witchbrew::g_identity_logout_sink.store(on_logout, std::memory_order_release);
 }
 
 /// Where `APP_READY` is reported, or null to stop reporting it.
@@ -1519,8 +1519,8 @@ extern "C" void cordial_identity_set_sinks(void (*on_login)(const char*),
 /// Same split as the two above: registration is unconditional and the sink is
 /// what decides whether anything listens, so "nobody was listening" can never
 /// be mistaken for "the engine never called".
-extern "C" void cordial_app_ready_set_sink(void (*on_ready)(const char*)) {
-    cordial::g_app_ready_sink.store(on_ready, std::memory_order_release);
+extern "C" void witchbrew_app_ready_set_sink(void (*on_ready)(const char*)) {
+    witchbrew::g_app_ready_sink.store(on_ready, std::memory_order_release);
 }
 
 /// The screen the engine last reported with `APP_READY`, copied into `buf`.
@@ -1528,9 +1528,9 @@ extern "C" void cordial_app_ready_set_sink(void (*on_ready)(const char*)) {
 /// Returns the full length whether or not it fit, as `snprintf` does, and 0 when
 /// the engine has reported none yet. The payload is a screen name, not
 /// anything about the user.
-extern "C" size_t cordial_last_app_ready(char* buf, size_t n) {
-    std::lock_guard<std::mutex> lock(cordial::g_app_screen_mutex);
-    const std::string& screen = cordial::g_app_screen;
+extern "C" size_t witchbrew_last_app_ready(char* buf, size_t n) {
+    std::lock_guard<std::mutex> lock(witchbrew::g_app_screen_mutex);
+    const std::string& screen = witchbrew::g_app_screen;
     if (buf && n > 0) {
         size_t copy = screen.size() < n - 1 ? screen.size() : n - 1;
         screen.copy(buf, copy);
@@ -1544,19 +1544,19 @@ extern "C" size_t cordial_last_app_ready(char* buf, size_t n) {
 /// Same split as the sinks above: the class hook is registered unconditionally
 /// and the sink decides whether anything acts, so a silent sign-in cannot be
 /// confused with an engine that never asked.
-extern "C" void cordial_app_bridge_set_sink(void (*on_notification)(const char*, const char*)) {
-    cordial::g_app_bridge_sink.store(on_notification, std::memory_order_release);
+extern "C" void witchbrew_app_bridge_set_sink(void (*on_notification)(const char*, const char*)) {
+    witchbrew::g_app_bridge_sink.store(on_notification, std::memory_order_release);
 }
 
 /// Deliver an app-bridge notification as the engine's own call would, for the
 /// development trigger in `bin/load/`. A real security check needs an account's
 /// credentials, so this is how the path from the hook to the web window is
 /// exercised without one.
-extern "C" void cordial_app_bridge_test_fire(const char* kind, const char* payload) {
-    cordial::NativeGLJavaInterface::dispatchAppBridge(kind ? kind : "", payload ? payload : "");
+extern "C" void witchbrew_app_bridge_test_fire(const char* kind, const char* payload) {
+    witchbrew::NativeGLJavaInterface::dispatchAppBridge(kind ? kind : "", payload ? payload : "");
 }
 
-namespace cordial {
+namespace witchbrew {
 
 /// `android.content.SharedPreferences` and its `Editor`.
 ///
@@ -1564,7 +1564,7 @@ namespace cordial {
 /// preference name under the working directory, which is per profile, so it
 /// survives a restart and two profiles cannot see each other's (ADR-012).
 ///
-/// The file format is Cordial's own, since nothing reads it but the code below.
+/// The file format is Witchbrew's own, since nothing reads it but the code below.
 /// One type-tagged record per line, value newline-escaped:
 ///
 /// ```text S<TAB>key<TAB>value ```
@@ -1818,7 +1818,7 @@ static std::shared_ptr<SharedPreferences> prefs_named(ENV*, const std::string& n
 ///
 /// The mode argument is ignored, and that is correct rather than lazy: every
 /// value it can take describes multi-process sharing on Android
-/// (`MODE_MULTI_PROCESS` and friends), and Cordial's whole storage model is one
+/// (`MODE_MULTI_PROCESS` and friends), and Witchbrew's whole storage model is one
 /// instance per profile holding an `flock` — there is no second process to
 /// share with by construction.
 static std::shared_ptr<SharedPreferences> context_get_shared_preferences(
@@ -1861,7 +1861,7 @@ void register_shared_preferences(ENV* env) {
 /// `checkPermission(String,int,int)` and `checkCallingOrSelfPermission(String)`
 /// are declared too and left unimplemented until something is seen calling them.
 ///
-/// **Always grants**, whatever the permission: Cordial has no permission system to
+/// **Always grants**, whatever the permission: Witchbrew has no permission system to
 /// consult. What keeps the microphone honest is that capture is tied to
 /// `startRecording`/`stopRecording` (see the top of `audio_classes.cpp`).
 /// `PERMISSION_GRANTED` is `0`, an SDK constant.
@@ -1897,51 +1897,51 @@ void register_permission_checks(ENV* env) {
     env->GetClass<Object>("java/lang/Object");
 }
 
-} // namespace cordial
+} // namespace witchbrew
 
-extern "C" void cordial_register_android_classes(void* env_ptr) {
+extern "C" void witchbrew_register_android_classes(void* env_ptr) {
     auto* env = static_cast<jnivm::ENV*>(env_ptr);
     if (!env) {
         return;
     }
-    cordial::StringBridge::Register(env);
-    cordial::register_quote_interface(env);
-    cordial::DeviceStaticParams::Register(env);
-    cordial::NativeTextBoxInfo::Register(env);
-    cordial::NativeGLJavaInterface::Register(env);
-    cordial::NativeLocaleJavaInterface::Register(env);
-    cordial::NativeUserJavaInterface::Register(env);
-    cordial::SystemThemeProtocol::Register(env);
-    cordial::LoggingProtocol::Register(env);
-    cordial::SessionReporterJavaInterface::Register(env);
-    cordial::VideoCodecCapability::Register(env);
-    cordial::MediaCodecInfoUtils::Register(env);
-    cordial::BuildVersion::Register(env);
-    cordial::register_accessibility_classes(env);
-    cordial::register_cookie_classes(env);
-    cordial::register_audio_classes(env);
-    cordial::register_clipboard_classes(env);
-    cordial::register_shared_preferences(env);
-    cordial::register_permission_checks(env);
-    cordial::register_local_storage_classes(env);
-    cordial::register_platform_classes(env);
-    cordial::register_battery_classes(env);
-    if (getenv("CORDIAL_JNI_TRACE")) {
-        cordial_logf(CORDIAL_LOG_INFO, "jni", "Cordial's Java side registered");
+    witchbrew::StringBridge::Register(env);
+    witchbrew::register_quote_interface(env);
+    witchbrew::DeviceStaticParams::Register(env);
+    witchbrew::NativeTextBoxInfo::Register(env);
+    witchbrew::NativeGLJavaInterface::Register(env);
+    witchbrew::NativeLocaleJavaInterface::Register(env);
+    witchbrew::NativeUserJavaInterface::Register(env);
+    witchbrew::SystemThemeProtocol::Register(env);
+    witchbrew::LoggingProtocol::Register(env);
+    witchbrew::SessionReporterJavaInterface::Register(env);
+    witchbrew::VideoCodecCapability::Register(env);
+    witchbrew::MediaCodecInfoUtils::Register(env);
+    witchbrew::BuildVersion::Register(env);
+    witchbrew::register_accessibility_classes(env);
+    witchbrew::register_cookie_classes(env);
+    witchbrew::register_audio_classes(env);
+    witchbrew::register_clipboard_classes(env);
+    witchbrew::register_shared_preferences(env);
+    witchbrew::register_permission_checks(env);
+    witchbrew::register_local_storage_classes(env);
+    witchbrew::register_platform_classes(env);
+    witchbrew::register_battery_classes(env);
+    if (getenv("WITCHBREW_JNI_TRACE")) {
+        witchbrew_logf(WITCHBREW_LOG_INFO, "jni", "Witchbrew's Java side registered");
     }
 }
 
 // ------------------------------------------------- asking the engine directly
 //
-// Down here rather than beside `cordial_textbox_info` because it needs
-// `cordial::NativeTextBoxInfo`, which is defined above and cannot be
+// Down here rather than beside `witchbrew_textbox_info` because it needs
+// `witchbrew::NativeTextBoxInfo`, which is defined above and cannot be
 // forward-declared usefully.
 
-namespace cordial {
+namespace witchbrew {
 /// Defined in `game_activity.cpp`; declared rather than duplicated for the
 /// same reason `make_display_metrics` is declared there.
 jnivm::ENV* process_env();
-} // namespace cordial
+} // namespace witchbrew
 
 /// `NativeGLInterface.nativeGetTextBoxInfo()`: the engine's own answer to "where
 /// is the focused box", as opposed to the one it volunteered at `showKeyboard`.
@@ -1956,11 +1956,11 @@ jnivm::ENV* process_env();
 ///
 /// Returns 1 with `*out` filled, 0 when the engine answered null (it does for the
 /// whole sign-in page), -1 on error. **A 0 is not a zeroed box:** `*out` is left
-/// untouched, see `cordial_textbox_info`.
-extern "C" int cordial_textbox_info_now(void* fn, CordialTextBoxInfo* out,
+/// untouched, see `witchbrew_textbox_info`.
+extern "C" int witchbrew_textbox_info_now(void* fn, WitchbrewTextBoxInfo* out,
                                         char* err, size_t err_len) {
     using Call = jobject (*)(JNIEnv*, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativeGetTextBoxInfo is not exported");
         return -1;
@@ -1981,7 +1981,7 @@ extern "C" int cordial_textbox_info_now(void* fn, CordialTextBoxInfo* out,
         auto* jni = env->GetJNIEnv();
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
         // `to_jni` parks every object it touches in the current local frame --
-        // the same unbounded growth `cordial_game_activity_touch` documents.
+        // the same unbounded growth `witchbrew_game_activity_touch` documents.
         jni->PushLocalFrame(16);
         LocalFrame frame{jni};
         jobject r = reinterpret_cast<Call>(fn)(
@@ -1990,7 +1990,7 @@ extern "C" int cordial_textbox_info_now(void* fn, CordialTextBoxInfo* out,
         int rc = 0;
         if (r) {
             auto obj =
-                jnivm::JNITypes<std::shared_ptr<cordial::NativeTextBoxInfo>>::JNICast(env, r);
+                jnivm::JNITypes<std::shared_ptr<witchbrew::NativeTextBoxInfo>>::JNICast(env, r);
             // `spec_known` is false for an object that never went through the
             // `<init>` hook. Reporting that as success would hand the caller a
             // default-constructed struct dressed up as geometry.

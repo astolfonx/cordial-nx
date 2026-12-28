@@ -1,6 +1,6 @@
 // What the engine's faults and raw syscalls mean here. The entry and the
 // layout of the context are exception_entry.s's.
-#include "cordial.h"
+#include "witchbrew.h"
 
 typedef struct {
     uint64_t x[30];  // x29 is the frame pointer
@@ -76,5 +76,5 @@ void guest_exception(ExceptionContext* c) {
         return;
     }
     report(c);
-    fatal_("Cordial stopped on the exception above.");
+    fatal_("Witchbrew stopped on the exception above.");
 }

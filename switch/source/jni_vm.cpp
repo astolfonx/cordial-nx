@@ -1,4 +1,4 @@
-// The Java side: Cordial's own (native/, over libjnivm), which needs only what
+// The Java side: Witchbrew's own (native/, over libjnivm), which needs only what
 // newlib lacks filled in.
 #include <execinfo.h>
 #include <ifaddrs.h>
@@ -11,20 +11,20 @@
 #include <cstdlib>
 
 extern "C" {
-#include "cordial.h"
+#include "witchbrew.h"
 
-void* cordial_jni_create_vm();
-int cordial_jni_call_onload(void* fn, char* err, size_t err_len);
-int cordial_jni_dump_classes(const char* path);
+void* witchbrew_jni_create_vm();
+int witchbrew_jni_call_onload(void* fn, char* err, size_t err_len);
+int witchbrew_jni_dump_classes(const char* path);
 
-void* jni_create_vm(void) { return cordial_jni_create_vm(); }
+void* jni_create_vm(void) { return witchbrew_jni_create_vm(); }
 
 int jni_call_onload(void* fn, char* err, size_t err_len) {
-    return cordial_jni_call_onload(fn, err, err_len);
+    return witchbrew_jni_call_onload(fn, err, err_len);
 }
 
 void jni_dump_classes(const char* path) {
-    if (int r = cordial_jni_dump_classes(path)) logf_("no class dump: %d", r);
+    if (int r = witchbrew_jni_dump_classes(path)) logf_("no class dump: %d", r);
 }
 
 namespace {

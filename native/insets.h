@@ -6,7 +6,7 @@
 /// descriptor from the C++ signature, so a hook declared `shared_ptr<Object>`
 /// silently fails to bind to `()Landroidx/core/graphics/Insets;`.
 ///
-/// Zero on every edge is the correct answer: Cordial's window has no system bars,
+/// Zero on every edge is the correct answer: Witchbrew's window has no system bars,
 /// cutout or gesture areas. The fields are registered too, because an unresolved
 /// field is not the same as one that reads zero.
 
@@ -14,7 +14,7 @@
 
 #include <memory>
 
-namespace cordial {
+namespace witchbrew {
 
 class Insets : public jnivm::Object {
 public:
@@ -49,13 +49,13 @@ public:
     static void Register(jnivm::ENV* env) {
         Declare(env);
         auto c = env->GetClass("androidx/core/graphics/Insets");
-#define CORDIAL_INSETS_FIELD(name) c->HookInstance(env, #name, &Insets::name)
-        CORDIAL_INSETS_FIELD(left);
-        CORDIAL_INSETS_FIELD(top);
-        CORDIAL_INSETS_FIELD(right);
-        CORDIAL_INSETS_FIELD(bottom);
-#undef CORDIAL_INSETS_FIELD
+#define WITCHBREW_INSETS_FIELD(name) c->HookInstance(env, #name, &Insets::name)
+        WITCHBREW_INSETS_FIELD(left);
+        WITCHBREW_INSETS_FIELD(top);
+        WITCHBREW_INSETS_FIELD(right);
+        WITCHBREW_INSETS_FIELD(bottom);
+#undef WITCHBREW_INSETS_FIELD
     }
 };
 
-} // namespace cordial
+} // namespace witchbrew

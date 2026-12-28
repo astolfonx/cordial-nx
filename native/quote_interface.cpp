@@ -6,16 +6,16 @@
 // both Apache-2.0. Nightcap found that with nothing answering, libjnivm's
 // invented method returned null, the server never received a reply, and some
 // experiences dropped the session with error 319. The implementation here is
-// written for Cordial's hook API and is not a copy. See NOTICE.
+// written for Witchbrew's hook API and is not a copy. See NOTICE.
 //
-// INFERRED, not observed in a Cordial run: that the class name and the
+// INFERRED, not observed in a Witchbrew run: that the class name and the
 // `([B)[B` descriptor are what this build of the engine asks for, and that a
 // null reply is what produces 319 here. Both come from Nightcap's source; no
-// Cordial trace or class dump mentions the class yet.
+// Witchbrew trace or class dump mentions the class yet.
 //
 // **What is answered, and what is deliberately not.** A desktop has no Android
 // Keystore, so the truthful reply is "no attestation available", with the error
-// text a device lacking one would give. Cordial never builds a certificate
+// text a device lacking one would give. Witchbrew never builds a certificate
 // chain or a token: that would be an answer claiming hardware that does not
 // exist, which is the stub-that-lies AGENTS.md forbids, and it is the line
 // between answering an API and defeating a check. The reply is [1, 0, text]:
@@ -27,7 +27,7 @@
 #include <cstring>
 #include <memory>
 
-namespace cordial {
+namespace witchbrew {
 
 using jnivm::Class;
 using jnivm::ENV;
@@ -67,4 +67,4 @@ void register_quote_interface(ENV* env) {
     c->Hook(env, "requestResponse", &NativeQuoteInterface::requestResponse);
 }
 
-} // namespace cordial
+} // namespace witchbrew

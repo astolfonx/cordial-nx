@@ -16,7 +16,7 @@
 
 #include "insets.h"
 #include "host_locale.h"
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 #include <vector>
 #include <sys/statvfs.h>
 
@@ -32,17 +32,17 @@
 
 // Defined in android_classes.cpp. Both game-loaded callbacks feed one counter
 // so the join watchdog does not have to know which of them a given build calls.
-extern "C" void cordial_note_game_loaded(long long place_id);
-extern "C" void cordial_note_experience_start(void);
-extern "C" void cordial_note_home_ready(void);
-extern "C" void cordial_note_flags_failed(void);
+extern "C" void witchbrew_note_game_loaded(long long place_id);
+extern "C" void witchbrew_note_experience_start(void);
+extern "C" void witchbrew_note_home_ready(void);
+extern "C" void witchbrew_note_flags_failed(void);
 
-namespace cordial {
+namespace witchbrew {
 class Surface;
 
 /// Convert a C++ object into a `jobject` the way libjnivm expects.
 ///
-/// A raw `cordial::to_jni(env, p)` looks right, since libjnivm represents a `jobject` as
+/// A raw `witchbrew::to_jni(env, p)` looks right, since libjnivm represents a `jobject` as
 /// its own `Object*`, but it skips two things `ToJNIType` does: it sets
 /// `obj->clazz` (without which every lookup on the object resolves against
 /// `FindClass("Invalid")`), and it parks the `shared_ptr` in the local frame,
@@ -96,7 +96,7 @@ static int g_height = 720;
 ///
 /// One number for `DisplayMetrics`, `Configuration` and `PlatformParams`,
 /// resolved by `android::density_scale` on the Rust side. `PlatformParams` used
-/// to parse `CORDIAL_DPI_SCALE` for itself, and the two parsers disagreed about
+/// to parse `WITCHBREW_DPI_SCALE` for itself, and the two parsers disagreed about
 /// a value below 1 or a malformed one, so the engine was told two densities.
 static float g_scale = 1.0f;
 
@@ -136,15 +136,15 @@ class AndroidActivity;
 std::shared_ptr<Object> make_display_metrics(ENV* env);
 /// Defined below with `Insets`; declared here so game_activity.cpp can
 /// return one without duplicating the class.
-std::shared_ptr<Insets> cordial_make_zero_insets(ENV* env);
+std::shared_ptr<Insets> witchbrew_make_zero_insets(ENV* env);
 
-/// Which device identity Cordial presents to the engine and to roblox.com.
+/// Which device identity Witchbrew presents to the engine and to roblox.com.
 ///
 /// `pc-windows-11` is the default. `android-tablet` is the only one that asserts a
 /// mobile form factor (`InitParams.isTablet`), so it is the one for mobile-tier
 /// defaults. `roblox-app` claims to be the Roblox app and no form factor at all.
-/// `MetaQuest` is the Quest build behind an OpenXR session (`cordial-run
-/// --guest-arm64` chooses it unless `CORDIAL_DEVICE_PROFILE` says otherwise);
+/// `MetaQuest` is the Quest build behind an OpenXR session (`witchbrew-run
+/// --guest-arm64` chooses it unless `WITCHBREW_DEVICE_PROFILE` says otherwise);
 /// under the PC identity a game asking `VREnabled` got false while the headset
 /// rendered.
 ///
@@ -157,14 +157,14 @@ std::shared_ptr<Insets> cordial_make_zero_insets(ENV* env);
 /// "33" in every profile.
 ///
 /// The accepted spellings must match `DeviceProfile::parse` in
-/// `crates/cordial-runtime/src/flags.rs`, **including what an unrecognised value
+/// `crates/witchbrew-runtime/src/flags.rs`, **including what an unrecognised value
 /// does** (both fall back to `pc-windows-11` and say so), or the log reports one
 /// identity while the engine is sent another.
 enum class DeviceIdentity { RobloxApp, AndroidTablet, PcWindows11, MetaQuest };
 
 static DeviceIdentity device_identity() {
     static const DeviceIdentity v = [] {
-        const char* e = getenv("CORDIAL_DEVICE_PROFILE");
+        const char* e = getenv("WITCHBREW_DEVICE_PROFILE");
         if (!e) return DeviceIdentity::PcWindows11;
         std::string s(e);
         for (char& c : s) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
@@ -187,8 +187,8 @@ static DeviceIdentity device_identity() {
         // in `flags.rs`: this translation unit is the one that actually
         // reaches the engine, so a value it did not understand has to be
         // visible from a run of the client alone.
-        cordial_logf(CORDIAL_LOG_WARN, "cordial",
-                "CORDIAL_DEVICE_PROFILE=\"%s\" is not a device profile; using "
+        witchbrew_logf(WITCHBREW_LOG_WARN, "witchbrew",
+                "WITCHBREW_DEVICE_PROFILE=\"%s\" is not a device profile; using "
                 "pc-windows-11. Known: roblox-app, android-tablet, pc-windows-11, meta-quest",
                 e);
         return DeviceIdentity::PcWindows11;
@@ -227,7 +227,7 @@ const char* device_platform_name() {
 }
 
 /// Device-identity strings for surfaces that need brand, model and build fields
-/// without a second `device_identity()` switch, so that `CORDIAL_DEVICE_PROFILE`
+/// without a second `device_identity()` switch, so that `WITCHBREW_DEVICE_PROFILE`
 /// cannot change InitParams and the User-Agent while leaving WebRTC's `BuildInfo`
 /// (`unanswered_classes.cpp`) on a stale answer.
 ///
@@ -253,47 +253,47 @@ const DeviceProfile& device_profile() {
                 // model matches mocktail's `class=pc model="Windows 11 PC"`
                 // line; device/product keep the PC form factor distinct from
                 // the tablet identity so a BuildInfo read can see the switch.
-                return DeviceProfile{"Cordial", "Cordial", "Windows 11 PC",
-                                     "cordial_pc", "cordial_pc", "cordial", "user",
+                return DeviceProfile{"Witchbrew", "Witchbrew", "Windows 11 PC",
+                                     "witchbrew_pc", "witchbrew_pc", "witchbrew", "user",
                                      "11", "33"};
             case DeviceIdentity::AndroidTablet:
-                return DeviceProfile{"Cordial", "Cordial", "Cordial", "cordial",
-                                     "cordial", "cordial", "user", "13", "33"};
+                return DeviceProfile{"Witchbrew", "Witchbrew", "Witchbrew", "witchbrew",
+                                     "witchbrew", "witchbrew", "user", "13", "33"};
             case DeviceIdentity::MetaQuest:
-                // Cordial's own name, not a headset model: the platform name
+                // Witchbrew's own name, not a headset model: the platform name
                 // says what kind of device this is, and nothing here can say
                 // which headset is on the other end of the runtime.
-                return DeviceProfile{"Cordial", "Cordial", "Cordial VR", "cordial_vr",
-                                     "cordial_vr", "cordial", "user", "13", "33"};
+                return DeviceProfile{"Witchbrew", "Witchbrew", "Witchbrew VR", "witchbrew_vr",
+                                     "witchbrew_vr", "witchbrew", "user", "13", "33"};
             case DeviceIdentity::RobloxApp:
-                // Bare app token: no form-factor claim beyond Cordial's own
+                // Bare app token: no form-factor claim beyond Witchbrew's own
                 // name, matching the User-Agent arm that drops the device block.
-                return DeviceProfile{"Cordial", "Cordial", "Cordial", "cordial",
-                                     "cordial", "cordial", "user", "13", "33"};
+                return DeviceProfile{"Witchbrew", "Witchbrew", "Witchbrew", "witchbrew",
+                                     "witchbrew", "witchbrew", "user", "13", "33"};
         }
-        return DeviceProfile{"Cordial", "Cordial", "Cordial", "cordial", "cordial",
-                             "cordial", "user", "13", "33"};
+        return DeviceProfile{"Witchbrew", "Witchbrew", "Witchbrew", "witchbrew", "witchbrew",
+                             "witchbrew", "user", "13", "33"};
     }();
     return v;
 }
 
 /// The base URL `InitParams` hands the engine. A constant of its own so the
-/// value can be read back out (`cordial_base_url`) and pinned by a test against
+/// value can be read back out (`witchbrew_base_url`) and pinned by a test against
 /// the capture, rather than by a grep of this file.
 static constexpr const char kBaseUrl[] = "https://www.roblox.com/";
 
 /// The `User-Agent` the engine puts on every HTTP request it makes.
 ///
 /// It has the shape of the real client's (see
-/// `docs/traces/waydroid-roblox-startup.log.gz`) with Cordial's own honest values:
+/// `docs/traces/waydroid-roblox-startup.log.gz`) with Witchbrew's own honest values:
 /// installed memory, window size, density, API level and engine version. The
-/// device name stays `Cordial`; matching the format is not claiming to be hardware
+/// device name stays `Witchbrew`; matching the format is not claiming to be hardware
 /// we are not. **INFERRED** that any of this matters to the server.
 ///
 /// [`device_identity`] chooses the shape:
 ///
 /// - `AndroidTablet`: the trace's shape.
-/// - `PcWindows11`: swaps `Android`/`Tablet` for `Windows`/`Desktop` (they would contradict `isTablet`), drops the API-level slot and names `Cordial` instead of `GooglePlayStore`. Nobody has captured the real Windows client, so no NT version or build number is invented. roblox.com reads it as `data-app-type="uwp"`.
+/// - `PcWindows11`: swaps `Android`/`Tablet` for `Windows`/`Desktop` (they would contradict `isTablet`), drops the API-level slot and names `Witchbrew` instead of `GooglePlayStore`. Nobody has captured the real Windows client, so no NT version or build number is invented. roblox.com reads it as `data-app-type="uwp"`.
 /// - `RobloxApp`: only the trailing `RobloxApp/<v>(GlobalDist; ...)` token, with no device block. `InitParams` already carries those facts on a route the engine reads.
 static std::string build_user_agent() {
     long ram_mb = 0;
@@ -315,7 +315,7 @@ static std::string build_user_agent() {
     // cannot go stale across an APK update the way `nativeSetRobloxVersion`'s
     // literal silently did.
     std::string app = "0.0.0";
-    if (const char* v = getenv("CORDIAL_ENGINE_VERSION")) {
+    if (const char* v = getenv("WITCHBREW_ENGINE_VERSION")) {
         std::string ver(v);
         std::vector<std::string> parts;
         size_t start = 0;
@@ -334,14 +334,14 @@ static std::string build_user_agent() {
     switch (device_identity()) {
         case DeviceIdentity::PcWindows11:
             snprintf(buf, sizeof buf,
-                     "Mozilla/5.0 (%ldMB; %dx%d; 160x160; %dx%d; Cordial) "
+                     "Mozilla/5.0 (%ldMB; %dx%d; 160x160; %dx%d; Witchbrew) "
                      "AppleWebKit/537.36 (KHTML, like Gecko)  ROBLOX Windows App %s Desktop "
-                     "Hybrid()  Cordial RobloxApp/%s (GlobalDist; Cordial)",
+                     "Hybrid()  Witchbrew RobloxApp/%s (GlobalDist; Witchbrew)",
                      ram_mb, g_width, g_height, g_width, g_height, app.c_str(), app.c_str());
             break;
         case DeviceIdentity::AndroidTablet:
             snprintf(buf, sizeof buf,
-                     "Mozilla/5.0 (%ldMB; %dx%d; 160x160; %dx%d; Cordial; 33) "
+                     "Mozilla/5.0 (%ldMB; %dx%d; 160x160; %dx%d; Witchbrew; 33) "
                      "AppleWebKit/537.36 (KHTML, like Gecko)  ROBLOX Android App %s Tablet "
                      "Hybrid()  GooglePlayStore RobloxApp/%s (GlobalDist; GooglePlayStore)",
                      ram_mb, g_width, g_height, g_width, g_height, app.c_str(), app.c_str());
@@ -365,13 +365,13 @@ static std::string build_user_agent() {
             // here; see the doc above on why the device block is the part
             // worth dropping.
             (void)ram_mb;
-            snprintf(buf, sizeof buf, "RobloxApp/%s(GlobalDist; Cordial)", app.c_str());
+            snprintf(buf, sizeof buf, "RobloxApp/%s(GlobalDist; Witchbrew)", app.c_str());
             break;
     }
     return std::string(buf);
 }
 
-} // namespace cordial
+} // namespace witchbrew
 
 /// Hands `build_user_agent`'s exact answer to the Rust side.
 ///
@@ -381,8 +381,8 @@ static std::string build_user_agent() {
 ///
 /// Fills a caller-owned buffer and returns the full length whether or not it fit,
 /// as `snprintf` does, so truncation can be told from success.
-extern "C" size_t cordial_build_user_agent(char* buf, size_t n) {
-    std::string ua = cordial::build_user_agent();
+extern "C" size_t witchbrew_build_user_agent(char* buf, size_t n) {
+    std::string ua = witchbrew::build_user_agent();
     if (buf && n > 0) {
         size_t copy = ua.size() < n - 1 ? ua.size() : n - 1;
         ua.copy(buf, copy);
@@ -393,18 +393,18 @@ extern "C" size_t cordial_build_user_agent(char* buf, size_t n) {
 
 /// The base URL `InitParams.baseURL` is built with, for the test that holds it
 /// to the real client's. Same `snprintf`-style contract as
-/// `cordial_build_user_agent`: the full length is returned whether or not it fit.
-extern "C" size_t cordial_base_url(char* buf, size_t n) {
-    size_t len = std::strlen(cordial::kBaseUrl);
+/// `witchbrew_build_user_agent`: the full length is returned whether or not it fit.
+extern "C" size_t witchbrew_base_url(char* buf, size_t n) {
+    size_t len = std::strlen(witchbrew::kBaseUrl);
     if (buf && n > 0) {
         size_t copy = len < n - 1 ? len : n - 1;
-        std::memcpy(buf, cordial::kBaseUrl, copy);
+        std::memcpy(buf, witchbrew::kBaseUrl, copy);
         buf[copy] = '\0';
     }
     return len;
 }
 
-namespace cordial {
+namespace witchbrew {
 
 /// `android.util.DisplayMetrics`
 ///
@@ -466,14 +466,14 @@ public:
 // Both defined at the bottom of this file, beside their setters, and declared
 // here because the fields that use them are built above that point.
 //
-// **Do not wrap these in another `namespace cordial {}`.** This is already inside
-// one, so that declares `cordial::cordial::...`, which nothing defines, and
+// **Do not wrap these in another `namespace witchbrew {}`.** This is already inside
+// one, so that declares `witchbrew::witchbrew::...`, which nothing defines, and
 // `--gc-sections` can hide the link error until a caller is live.
 
 /// The desktop's dark/light preference as `Configuration.uiMode` night bits.
 jint ui_mode_night_bits();
 /// Whether the display backend found a touchscreen on the seat, resolved
-/// against `CORDIAL_INPUT_TOUCH` before it gets here.
+/// against `WITCHBREW_INPUT_TOUCH` before it gets here.
 bool host_has_touchscreen();
 
 class Configuration : public Object {
@@ -505,10 +505,10 @@ public:
     /// than XLarge because the window is resizable and usually well under a
     /// tablet's dimensions.
     jint screenLayout = kScreenlayoutSizeLarge | kScreenlayoutLongNo;
-    /// The desktop's preference, from `cordial_set_ui_mode_night`: the engine
+    /// The desktop's preference, from `witchbrew_set_ui_mode_night`: the engine
     /// believes whatever is here, and a fixed "not night" leaves it light under a
     /// dark desktop.
-    jint uiMode = kUiModeTypeNormal | cordial::ui_mode_night_bits();
+    jint uiMode = kUiModeTypeNormal | witchbrew::ui_mode_night_bits();
     jint colorMode = kColorModeWideCgNo;
     /// `TOUCHSCREEN_FINGER` when the host has a touchscreen, `NOTOUCH` when it
     /// does not. This and `PlatformParams.isTouchDevice` describe the same fact
@@ -534,7 +534,7 @@ public:
     static std::shared_ptr<Configuration> Create(ENV* env, int width, int height) {
         auto p = std::make_shared<Configuration>();
         p->touchscreen =
-            cordial::host_has_touchscreen() ? kTouchscreenFinger : kTouchscreenNoTouch;
+            witchbrew::host_has_touchscreen() ? kTouchscreenFinger : kTouchscreenNoTouch;
         // density is `g_scale` at 160 dpi, so dp and px differ by exactly that
         // factor. The engine is given pixels everywhere else, so divide here
         // rather than pretending a 4K surface is a 4K-wide phone.
@@ -625,7 +625,7 @@ public:
     }
 };
 
-std::shared_ptr<Insets> cordial_make_zero_insets(ENV* env) { return Insets::Create(env); }
+std::shared_ptr<Insets> witchbrew_make_zero_insets(ENV* env) { return Insets::Create(env); }
 
 /// `androidx.core.view.WindowInsetsCompat$Type`
 ///
@@ -636,8 +636,8 @@ std::shared_ptr<Insets> cordial_make_zero_insets(ENV* env) { return Insets::Crea
 /// **The exact bit values do not need to match AndroidX's**, and pretending
 /// otherwise would be the guess. What has to hold is that they are distinct
 /// and stable within one process, because the only consumer of the mask is
-/// Cordial's own `getWindowInsets`, which answers zero insets for every family.
-/// Distinct powers of two satisfy that. If a future change makes Cordial return
+/// Witchbrew's own `getWindowInsets`, which answers zero insets for every family.
+/// Distinct powers of two satisfy that. If a future change makes Witchbrew return
 /// real insets per family, these become load-bearing and should be taken from
 /// the capture rather than from here.
 class WindowInsetsCompatType : public Object {
@@ -969,13 +969,13 @@ public:
 ///
 /// On some machines the state it reports leads to a crash on first launch (`Can't
 /// initialize the TaskScheduler before flags have been loaded`, GitHub #21): a
-/// race between the engine's "Main" thread and Cordial's app bridge start calls.
+/// race between the engine's "Main" thread and Witchbrew's app bridge start calls.
 /// Why some hosts lose the race is **INFERRED** (flag-init.md §50 and §51).
 class NativeHelper : public Object {
 public:
     static void onFlagsFailed(ENV*, Object*) {
-        cordial_note_flags_failed();
-        cordial_logf(CORDIAL_LOG_INFO, "roblox",
+        witchbrew_note_flags_failed();
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox",
             "flags: engine reported onFlagsFailed (the flag data did "
             "load, and this blocks neither startup nor the content store — "
             "what the verdict actually tests is still unknown; see "
@@ -993,12 +993,12 @@ public:
     /// called. `tools/hook_descriptors.py` is what found it, and this was one of
     /// only two such hooks left in the tree.
     static void onFlagsLoaded(ENV*, Object*, std::shared_ptr<jnivm::ByteBuffer> buf) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "flags loaded (%lld bytes)",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "flags loaded (%lld bytes)",
                 buf ? static_cast<long long>(buf->capacity) : -1LL);
     }
     static void onAppReady(ENV*, Object*, std::shared_ptr<String> s) {
-        cordial_logf(CORDIAL_LOG_INFO, "roblox", "app ready: %s", s ? s->c_str() : "");
-        if (s && std::string(s->c_str()) == "Home") cordial_note_home_ready();
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "app ready: %s", s ? s->c_str() : "");
+        if (s && std::string(s->c_str()) == "Home") witchbrew_note_home_ready();
     }
 
     // The experience lifecycle. On Android the app listens for these; unanswered,
@@ -1006,28 +1006,28 @@ public:
     // disconnect is **not established**: they are `void` notifications, so
     // receiving them is all there is to do.
     static void onExperienceStart(ENV*, Object*) {
-        cordial_logf(CORDIAL_LOG_INFO, "roblox", "experience start");
-        cordial_note_experience_start();
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "experience start");
+        witchbrew_note_experience_start();
     }
     static void onGameLoaded(ENV*, Object*, jlong place_id) {
-        cordial_logf(CORDIAL_LOG_INFO, "roblox", "game loaded: place %lld",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "game loaded: place %lld",
                 static_cast<long long>(place_id));
         // The same counter `gameLoadedCallback` bumps, for the join watchdog.
         // Both callbacks mean the join completed and different builds have been
         // seen to call different ones, so the watchdog waits on either.
-        cordial_note_game_loaded(static_cast<long long>(place_id));
+        witchbrew_note_game_loaded(static_cast<long long>(place_id));
     }
     /// The argument is a session identifier, not a credential — but this
     /// boundary is next to the one that carries `.ROBLOSECURITY`, so it is
     /// counted rather than printed. A log line is a file somebody pastes into
     /// an issue.
     static void onDidLogInReceived(ENV*, Object*, std::shared_ptr<String> s) {
-        cordial_logf(CORDIAL_LOG_INFO, "roblox", "logged in (%zu bytes, not shown)",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "logged in (%zu bytes, not shown)",
                 s ? s->length() : 0u);
     }
     static void onScreenOrientationChanged(ENV*, Object*, jint orientation,
                                            jboolean locked) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "orientation %d (locked: %s)",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "orientation %d (locked: %s)",
                 static_cast<int>(orientation), locked ? "yes" : "no");
     }
 
@@ -1038,45 +1038,45 @@ public:
     /// `onFlagsFailed` (flag-init.md §3); whether answering it changes that
     /// verdict is not established.
     static void onEngineInitialized(ENV*, Object*) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "engine initialised");
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "engine initialised");
     }
     static void onDidLogOutReceived(ENV*, Object*) {
-        cordial_logf(CORDIAL_LOG_INFO, "roblox", "logged out");
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "logged out");
     }
     static void onDidSwitchAccountReceived(ENV*, Object*) {
-        cordial_logf(CORDIAL_LOG_INFO, "roblox", "account switched");
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "account switched");
     }
     static void onLuaAppDidReturn(ENV*, Object*) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "lua app returned");
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "lua app returned");
     }
     static void onRestartLuaApp(ENV*, Object*) {
-        cordial_logf(CORDIAL_LOG_INFO, "roblox", "lua app restart requested");
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "lua app restart requested");
     }
     static void onScanQrCode(ENV*, Object*) {
-        cordial_logf(CORDIAL_LOG_WARN, "roblox", "QR scan requested (Cordial has no camera yet)");
+        witchbrew_logf(WITCHBREW_LOG_WARN, "roblox", "QR scan requested (Witchbrew has no camera yet)");
     }
     /// Counted, not printed, for the same reason as `onDidLogInReceived`: this
     /// carries a sign-up identifier and log files end up in issues.
     static void onDidSignUp(ENV*, Object*, std::shared_ptr<String> s) {
-        cordial_logf(CORDIAL_LOG_INFO, "roblox", "signed up (%zu bytes, not shown)",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "signed up (%zu bytes, not shown)",
                 s ? s->length() : 0u);
     }
     static void onGameStreamingStatusChanged(ENV*, Object*, std::shared_ptr<String> s) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "game streaming status: %s", s ? s->c_str() : "");
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "game streaming status: %s", s ? s->c_str() : "");
     }
     static void onScreenshotReady(ENV*, Object*, std::shared_ptr<String> s) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "screenshot ready: %s", s ? s->c_str() : "");
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "screenshot ready: %s", s ? s->c_str() : "");
     }
     static void onMotionEventListening(ENV*, Object*, std::shared_ptr<String> s) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "motion event listening: %s", s ? s->c_str() : "");
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "motion event listening: %s", s ? s->c_str() : "");
     }
     static void onExperienceStop(ENV*, Object*, jdouble seconds) {
-        cordial_logf(CORDIAL_LOG_INFO, "roblox", "experience stop (%.3f s)",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "roblox", "experience stop (%.3f s)",
                 static_cast<double>(seconds));
     }
     static void setAppUpgradeStatus(ENV*, Object*, jint status, jint flags,
                                     std::shared_ptr<String> a, std::shared_ptr<String> b) {
-        cordial_logf(CORDIAL_LOG_DEBUG, "roblox", "app upgrade status %d/%d %s %s",
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "roblox", "app upgrade status %d/%d %s %s",
                 static_cast<int>(status), static_cast<int>(flags),
                 a ? a->c_str() : "", b ? b->c_str() : "");
     }
@@ -1135,7 +1135,7 @@ public:
             // Reporting zero would be the lie that is suspected of causing this
             // in the first place, so say nothing is known by failing loudly in
             // the log rather than quietly claiming a full disk.
-            cordial_logf(CORDIAL_LOG_WARN, "disk", "getAllocatableBytes: statvfs failed");
+            witchbrew_logf(WITCHBREW_LOG_WARN, "disk", "getAllocatableBytes: statvfs failed");
             return 0;
         }
         auto bytes = static_cast<jlong>(vfs.f_bavail) * static_cast<jlong>(vfs.f_frsize);
@@ -1208,8 +1208,8 @@ public:
     }
 };
 
-/// `CORDIAL_LOG=param_reads=trace`: name each `PlatformParams` and `DeviceParams`
-/// field the engine reads off Cordial's own object, to tell "read and ignored"
+/// `WITCHBREW_LOG=param_reads=trace`: name each `PlatformParams` and `DeviceParams`
+/// field the engine reads off Witchbrew's own object, to tell "read and ignored"
 /// from "never read" (docs/analysis/platform-identity.md §2e).
 ///
 /// `DeviceParams` is the control: `deviceName` is known to arrive, because the
@@ -1219,12 +1219,12 @@ public:
 /// Off by default, and getter functions are registered only when on, so the probe
 /// cannot change what an ordinary client does.
 static bool trace_param_reads() {
-    static const bool on = cordial_log_enabled(CORDIAL_LOG_TRACE, "param_reads");
+    static const bool on = witchbrew_log_enabled(WITCHBREW_LOG_TRACE, "param_reads");
     return on;
 }
 
 static void note_param_read(const char* klass, const char* field, const char* value = "") {
-    cordial_logf(CORDIAL_LOG_TRACE, "param_reads", "%s.%s%s%s", klass, field, *value ? " = " : "", value);
+    witchbrew_logf(WITCHBREW_LOG_TRACE, "param_reads", "%s.%s%s%s", klass, field, *value ? " = " : "", value);
 }
 
 /// `com.roblox.engine.jni.model.DeviceParams`
@@ -1249,10 +1249,10 @@ public:
         p->appBuildVariant = S("release");
         p->appVersion = S("");
         p->country = S(host_locale().country.c_str());
-        p->deviceName = S("Cordial");
-        p->deviceSku = S("cordial");
-        p->manufacturer = S("Cordial");
-        p->socModel = S("cordial");
+        p->deviceName = S("Witchbrew");
+        p->deviceSku = S("witchbrew");
+        p->manufacturer = S("Witchbrew");
+        p->socModel = S("witchbrew");
         // The API *level*, not the release name. The engine logs it as `Android API <n>` and
         // gates on it: at 15 it refused Vulkan with "Android version is too old". Only this
         // field moves that; `ro.build.version.sdk` and `android_get_device_api_level()` do
@@ -1283,7 +1283,7 @@ public:
         if (trace_param_reads()) {
             // The control. `deviceName` is the one parameter field with a
             // standing, independent proof that it reaches the engine — it comes
-            // back out in `[FLog::Graphics] Vulkan Android Device: Cordial` —
+            // back out in `[FLog::Graphics] Vulkan Android Device: Witchbrew` —
             // so if this getter does not fire either, the probe is broken and
             // the run says nothing about PlatformParams.
             c->HookInstanceGetterFunction(env, "deviceName",
@@ -1356,10 +1356,10 @@ public:
         // Was a hardcoded `false`, which was true of every machine this has
         // been developed on and false of the ones the client is for. It now
         // reports what the display backend found on the seat, with
-        // `CORDIAL_INPUT_TOUCH` overriding it either way — see
+        // `WITCHBREW_INPUT_TOUCH` overriding it either way — see
         // `android::input::report_touchscreen`, which resolves both into the
         // single answer stored here.
-        p->isTouchDevice = cordial::host_has_touchscreen() ? JNI_TRUE : JNI_FALSE;
+        p->isTouchDevice = witchbrew::host_has_touchscreen() ? JNI_TRUE : JNI_FALSE;
         // Roblox lays its UI out in dp and picks image-asset resolutions from
         // this. At 1.0 it builds the interface for a low-density phone, which
         // is why the app shell looks coarse on a desktop panel. It has to move
@@ -1459,14 +1459,14 @@ public:
         // gives for doing the same thing there: this is the one line that
         // makes the switch's own doc comment's claim checkable against a run
         // rather than only against the source, and the User-Agent itself
-        // never appears in Cordial's own logs or the engine's FLog output --
+        // never appears in Witchbrew's own logs or the engine's FLog output --
         // it goes out on the wire, not into anything grep can reach here.
         // The platform name is printed with the rest because it is answered
         // from `android_classes.cpp`, and a run is the only place the two can
-        // be seen to agree; `CORDIAL_PLATFORM_NAME` shows up here too.
+        // be seen to agree; `WITCHBREW_PLATFORM_NAME` shows up here too.
         const char* platform_name();  // native/android_classes.cpp
         std::string ua = build_user_agent();
-        cordial_logf(CORDIAL_LOG_INFO, "startup",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "startup",
                 "device identity: %s (isTablet=%s, platform=%s, User-Agent: %s)",
                 device_identity_label(),
                 device_identity() == DeviceIdentity::AndroidTablet ? "true" : "false",
@@ -1483,14 +1483,14 @@ public:
         // mobile-tier graphics.**
         p->isTablet = device_identity() == DeviceIdentity::AndroidTablet;
         // True for the Quest build, which only ever runs here behind an
-        // OpenXR session (`cordial-run --guest-arm64` sets CORDIAL_VR_DEVICE).
+        // OpenXR session (`witchbrew-run --guest-arm64` sets WITCHBREW_VR_DEVICE).
         // It is what picks the app shell's place: false loads
         // `places/Mobile.rbxl`, whose sky is six faces of a 16x16 white
         // image, so the VR menu floated in a white void; true loads
         // `places/Maquettes.rbxl`, the Quest's own environment. Measured on
         // Monado 2026-09-30, with and without `initMaquettesSDK`, which does
-        // not affect the choice. `CORDIAL_VR_DEVICE=0` is the control.
-        const char* vr = getenv("CORDIAL_VR_DEVICE");
+        // not affect the choice. `WITCHBREW_VR_DEVICE=0` is the control.
+        const char* vr = getenv("WITCHBREW_VR_DEVICE");
         p->isVrDevice = vr && strcmp(vr, "0") != 0;
         p->vrContext = AndroidActivity::Create(env);
         to_jni(env, p);
@@ -1558,13 +1558,13 @@ public:
         //
         // The engine asks only once, inside `nativeAppBridgeV2StartAppWithParams`, so the
         // identity has to be restored before that call
-        // (`crates/cordial-runtime/src/identity.rs` does it at startup). Signed-out values
+        // (`crates/witchbrew-runtime/src/identity.rs` does it at startup). Signed-out values
         // with a good cookie land on Landing (docs/design/sign-in.md §9).
         p->username = S(identity_username().c_str());
         p->appUserId = identity_user_id();
         p->isUnder13 = identity_is_under13();
         p->membershipType = identity_membership_type();
-        cordial_logf(CORDIAL_LOG_INFO, "startup", "app start as %s",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "startup", "app start as %s",
                 identity_known() ? "a signed-in user" : "nobody signed in");
         p->vrContext = AndroidActivity::Create(env);
         to_jni(env, p);
@@ -1587,9 +1587,9 @@ public:
     }
 };
 
-/// What `cordial_appbridge_start_game` is handed: the fields of one
+/// What `witchbrew_appbridge_start_game` is handed: the fields of one
 /// `Game.launch` payload, already parsed on the Rust side
-/// (`crates/cordial-runtime/src/game_launch.rs`). Strings are never null; a
+/// (`crates/witchbrew-runtime/src/game_launch.rs`). Strings are never null; a
 /// key the payload did not carry arrives as "".
 struct StartGameFields {
     const char* accessCode;
@@ -1637,7 +1637,7 @@ public:
     jint joinRequestType = 0;
     jboolean isUnder13 = false;
 
-#define READ(name) cordial_logf(CORDIAL_LOG_DEBUG, "startup", "StartGameParams read: %s", #name)
+#define READ(name) witchbrew_logf(WITCHBREW_LOG_DEBUG, "startup", "StartGameParams read: %s", #name)
     std::shared_ptr<String> get_accessCode(ENV*) { READ(accessCode); return accessCode; }
     std::shared_ptr<String> get_callId(ENV*) { READ(callId); return callId; }
     std::shared_ptr<String> get_eventId(ENV*) { READ(eventId); return eventId; }
@@ -1691,7 +1691,7 @@ public:
         p->isUnder13 = identity_is_under13();
         p->deviceParams = DeviceParams::Create(env, width, height);
         p->platformParams = PlatformParams::Create(env, assets, width, height);
-        // One surface for both halves: Cordial has one window, and under XR the
+        // One surface for both halves: Witchbrew has one window, and under XR the
         // engine draws into OpenXR swapchains rather than into this at all.
         p->surface = AppSurface::Create(env);
         p->vrContext = AndroidActivity::Create(env);
@@ -1795,25 +1795,25 @@ void register_init_params_classes(ENV* env) {
     StartGameParams::Register(env);
 }
 
-} // namespace cordial
+} // namespace witchbrew
 
 extern "C" {
 
 /// Call `MainGameActivity.nativeAppBridgeSetInitParams(InitParams)`.
-int cordial_set_init_params(void* fn, const char* assets, int width, int height, char* err,
+int witchbrew_set_init_params(void* fn, const char* assets, int width, int height, char* err,
                             size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativeAppBridgeSetInitParams is not exported");
         return -1;
     }
     try {
-        auto params = cordial::InitParams::Create(env, assets, width, height);
+        auto params = witchbrew::InitParams::Create(env, assets, width, height);
         auto activity = std::make_shared<jnivm::Object>();
         reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                   cordial::to_jni(env, activity),
-                                   cordial::to_jni(env, params));
+                                   witchbrew::to_jni(env, activity),
+                                   witchbrew::to_jni(env, params));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -1834,9 +1834,9 @@ extern "C" {
 /// This is how the engine gets its asset manager. Without it the engine has no
 /// way to read its own content, which is why nothing downstream ever starts:
 /// no assets, no app shell, no reason to open a socket or draw a frame.
-int cordial_asset_manager_init(void* fn, char* err, size_t err_len) {
+int witchbrew_asset_manager_init(void* fn, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jclass, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or initNative is not exported");
         return -1;
@@ -1845,8 +1845,8 @@ int cordial_asset_manager_init(void* fn, char* err, size_t err_len) {
         auto cls = env->GetClass("com/roblox/client/JNIAAssetManagerSetup");
         auto assets = std::make_shared<jnivm::Object>();
         reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                   cordial::to_jni(env, cls),
-                                   cordial::to_jni(env, assets));
+                                   witchbrew::to_jni(env, cls),
+                                   witchbrew::to_jni(env, assets));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -1858,9 +1858,9 @@ int cordial_asset_manager_init(void* fn, char* err, size_t err_len) {
 }
 
 /// `LocalStorageManager.initStorageManagerNativeV3(AssetManager, String, String)`
-int cordial_storage_init(void* fn, const char* a, const char* b, char* err, size_t err_len) {
+int witchbrew_storage_init(void* fn, const char* a, const char* b, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jclass, jobject, jstring, jstring);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or the storage native is not exported");
         return -1;
@@ -1868,13 +1868,13 @@ int cordial_storage_init(void* fn, const char* a, const char* b, char* err, size
     try {
         auto cls = env->GetClass("com/roblox/client/LocalStorageManager");
         auto assets = std::make_shared<jnivm::Object>();
-        auto s1 = cordial::S_pub(a);
-        auto s2 = cordial::S_pub(b);
+        auto s1 = witchbrew::S_pub(a);
+        auto s2 = witchbrew::S_pub(b);
         reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                   cordial::to_jni(env, cls),
-                                   cordial::to_jni(env, assets),
-                                   cordial::to_jni(env, s1),
-                                   cordial::to_jni(env, s2));
+                                   witchbrew::to_jni(env, cls),
+                                   witchbrew::to_jni(env, assets),
+                                   witchbrew::to_jni(env, s1),
+                                   witchbrew::to_jni(env, s2));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -1889,17 +1889,17 @@ int cordial_storage_init(void* fn, const char* a, const char* b, char* err, size
 ///
 /// `NativeSettingsInterface` is where the app tells the engine which directories
 /// it owns — `nativeSetFilesDirectory`, `nativeSetCacheDirectory`,
-/// `nativeSetExternalDirectory`, `nativeSetBaseDataDirectories`. Cordial called
+/// `nativeSetExternalDirectory`, `nativeSetBaseDataDirectories`. Witchbrew called
 /// none of them, so the engine ran with those roots unset and resolved every
 /// path it built from them against the working directory: `./appData`, `cache`,
 /// `http`, `sounds`, `ContentProvider_<pid>`. The Waydroid capture shows the
 /// real client using absolute paths under the app's own storage for all of them.
 ///
 /// The signatures come from the shipping APK's own declarations, read out of the
-/// dex — the host app's side of a contract Cordial is reimplementing.
-int cordial_call_static_strings(void* fn, const char* class_name, const char* const* args,
+/// dex — the host app's side of a contract Witchbrew is reimplementing.
+int witchbrew_call_static_strings(void* fn, const char* class_name, const char* const* args,
                                 size_t n, char* err, size_t err_len) {
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env || !class_name) {
         snprintf(err, err_len, "no JavaVM, or the native is not exported");
         return -1;
@@ -1911,12 +1911,12 @@ int cordial_call_static_strings(void* fn, const char* class_name, const char* co
     try {
         auto cls = env->GetClass(class_name);
         auto* jenv = env->GetJNIEnv();
-        auto self = (jobject)cordial::to_jni(env, cls);
+        auto self = (jobject)witchbrew::to_jni(env, cls);
         jstring a[3] = {nullptr, nullptr, nullptr};
-        std::shared_ptr<cordial::String> keep[3];
+        std::shared_ptr<witchbrew::String> keep[3];
         for (size_t i = 0; i < n; ++i) {
-            keep[i] = cordial::S_pub(args[i] ? args[i] : "");
-            a[i] = (jstring)cordial::to_jni(env, keep[i]);
+            keep[i] = witchbrew::S_pub(args[i] ? args[i] : "");
+            a[i] = (jstring)witchbrew::to_jni(env, keep[i]);
         }
         switch (n) {
             case 0:
@@ -1957,21 +1957,21 @@ int cordial_call_static_strings(void* fn, const char* class_name, const char* co
 ///
 /// A task scheduler left in background mode is a scheduler that has been told
 /// not to render.
-int cordial_call_static_bool_string(void* fn, const char* class_name, int flag, const char* text,
+int witchbrew_call_static_bool_string(void* fn, const char* class_name, int flag, const char* text,
                                     char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jboolean, jstring);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env || !class_name) {
         snprintf(err, err_len, "no JavaVM, or the native is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass(class_name);
-        auto s = cordial::S_pub(text ? text : "");
+        auto s = witchbrew::S_pub(text ? text : "");
         reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                   (jobject)cordial::to_jni(env, cls),
+                                   (jobject)witchbrew::to_jni(env, cls),
                                    flag ? JNI_TRUE : JNI_FALSE,
-                                   (jstring)cordial::to_jni(env, s));
+                                   (jstring)witchbrew::to_jni(env, s));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -1984,22 +1984,22 @@ int cordial_call_static_bool_string(void* fn, const char* class_name, int flag, 
 
 /// `NativeSettingsInterface.nativeSetDeviceInfo(DeviceParams)`.
 ///
-/// The dedicated path for telling the engine what it is running on. Cordial only
+/// The dedicated path for telling the engine what it is running on. Witchbrew only
 /// ever delivered `DeviceParams` nested inside `InitParams`, and never called
 /// this at all.
-int cordial_set_device_info(void* fn, int width, int height, char* err, size_t err_len) {
+int witchbrew_set_device_info(void* fn, int width, int height, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativeSetDeviceInfo is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeSettingsInterface");
-        auto dev = cordial::DeviceParams::Create(env, width, height);
+        auto dev = witchbrew::DeviceParams::Create(env, width, height);
         reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                   (jobject)cordial::to_jni(env, cls),
-                                   (jobject)cordial::to_jni(env, dev));
+                                   (jobject)witchbrew::to_jni(env, cls),
+                                   (jobject)witchbrew::to_jni(env, dev));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2016,15 +2016,15 @@ int cordial_set_device_info(void* fn, int width, int height, char* err, size_t e
 ///
 /// The `AssetManager` is the empty object from `game_activity.cpp`: the native
 /// side reaches assets through `AAssetManager_fromJava`, which resolves to
-/// Cordial's process-wide manager, so it only has to exist and be the right class.
+/// Witchbrew's process-wide manager, so it only has to exist and be the right class.
 ///
 /// **What the two strings are is not established.** They get the files and cache
 /// directories, matching the shape of `nativeSetBaseDataDirectories(files,
 /// cache)`.
-int cordial_init_storage_manager(void* fn, const char* a, const char* b, char* err,
+int witchbrew_init_storage_manager(void* fn, const char* a, const char* b, char* err,
                                  size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jobject, jstring, jstring);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or initStorageManagerNativeV3 is not exported");
         return -1;
@@ -2040,13 +2040,13 @@ int cordial_init_storage_manager(void* fn, const char* a, const char* b, char* e
         auto am_cls = env->GetClass("android/content/res/AssetManager");
         auto am = std::make_shared<jnivm::Object>();
         am->clazz = am_cls;
-        auto sa = cordial::S_pub(a ? a : "");
-        auto sb = cordial::S_pub(b ? b : "");
+        auto sa = witchbrew::S_pub(a ? a : "");
+        auto sb = witchbrew::S_pub(b ? b : "");
         reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                   (jobject)cordial::to_jni(env, self),
-                                   (jobject)cordial::to_jni(env, am),
-                                   (jstring)cordial::to_jni(env, sa),
-                                   (jstring)cordial::to_jni(env, sb));
+                                   (jobject)witchbrew::to_jni(env, self),
+                                   (jobject)witchbrew::to_jni(env, am),
+                                   (jstring)witchbrew::to_jni(env, sa),
+                                   (jstring)witchbrew::to_jni(env, sb));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2058,16 +2058,16 @@ int cordial_init_storage_manager(void* fn, const char* a, const char* b, char* e
 }
 
 /// A native taking only `(JNIEnv*, jobject)` — `nativeRetryInit`.
-int cordial_call_bare(void* fn, char* err, size_t err_len) {
+int witchbrew_call_bare(void* fn, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or the native is not exported");
         return -1;
     }
     try {
         auto obj = std::make_shared<jnivm::Object>();
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), cordial::to_jni(env, obj));
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), witchbrew::to_jni(env, obj));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2082,12 +2082,12 @@ int cordial_call_bare(void* fn, char* err, size_t err_len) {
 /// observe `NativeSettingsInterface.nativeIsLuaLoginEnabled()`'s own verdict,
 /// diagnostic-only instrumentation for `docs/design/sign-in.md`. This does not
 /// drive any UI or enter any credentials; it only reads the engine's boolean
-/// answer. Mirrors `cordial_call_static_strings`'s convention: a static
+/// answer. Mirrors `witchbrew_call_static_strings`'s convention: a static
 /// native's receiver is the `Class` object itself, per JNI.
-int cordial_call_static_bare_bool(void* fn, const char* class_name, int* out_result,
+int witchbrew_call_static_bare_bool(void* fn, const char* class_name, int* out_result,
                                    char* err, size_t err_len) {
     using Call = jboolean (*)(JNIEnv*, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env || !class_name) {
         snprintf(err, err_len, "no JavaVM, or the native is not exported");
         return -1;
@@ -2095,7 +2095,7 @@ int cordial_call_static_bare_bool(void* fn, const char* class_name, int* out_res
     try {
         auto cls = env->GetClass(class_name);
         jboolean r = reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                                 (jobject)cordial::to_jni(env, cls));
+                                                 (jobject)witchbrew::to_jni(env, cls));
         if (out_result) {
             *out_result = r ? 1 : 0;
         }
@@ -2118,15 +2118,15 @@ extern "C" {
 /// This is what `bootstrapTheApp()` exists to reach. On Android the Kotlin
 /// bootstrap fetches the flag set and passes it here; the engine then reports
 /// back through `NativeHelper.gameActivity_onFlagsLoaded` or, failing that,
-/// `gameActivity_onFlagsFailed` — and the second is what Cordial has been
+/// `gameActivity_onFlagsFailed` — and the second is what Witchbrew has been
 /// getting, because nothing ever called this.
 ///
 /// An empty array means "no overrides": the engine falls back to the defaults
 /// compiled into it. That is the honest starting point — inventing flag values
 /// would change engine behaviour in ways nothing here could account for.
-int cordial_init_flags(void* fn, const char* settings_json, char* err, size_t err_len) {
+int witchbrew_init_flags(void* fn, const char* settings_json, char* err, size_t err_len) {
     using Call = jobject (*)(JNIEnv*, jclass, jobjectArray);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativeInitializeNativeFlags is not exported");
         return -1;
@@ -2163,8 +2163,8 @@ int cordial_init_flags(void* fn, const char* settings_json, char* err, size_t er
         }
         reinterpret_cast<Call>(fn)(
             env->GetJNIEnv(),
-            (jclass)cordial::to_jni(env, cls),
-            (jobjectArray)cordial::to_jni(env, arr));
+            (jclass)witchbrew::to_jni(env, cls),
+            (jobjectArray)witchbrew::to_jni(env, arr));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2184,17 +2184,17 @@ extern "C" {
 /// display can do. Whether telling it changes anything is untested.
 ///
 /// Which rate to report when a window spans two outputs is chosen in
-/// `crates/cordial-runtime/src/refresh.rs`; these only carry the answer across.
-int cordial_pass_current_refresh_rate(void* fn, float hz, char* err, size_t err_len) {
+/// `crates/witchbrew-runtime/src/refresh.rs`; these only carry the answer across.
+int witchbrew_pass_current_refresh_rate(void* fn, float hz, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jclass, jfloat);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativePassCurrentDisplayRefreshRate is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)cordial::to_jni(env, cls),
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)witchbrew::to_jni(env, cls),
                                    static_cast<jfloat>(hz));
         return 0;
     } catch (const std::exception& e) {
@@ -2206,10 +2206,10 @@ int cordial_pass_current_refresh_rate(void* fn, float hz, char* err, size_t err_
     }
 }
 
-int cordial_pass_supported_refresh_rates(void* fn, const float* rates, size_t count, char* err,
+int witchbrew_pass_supported_refresh_rates(void* fn, const float* rates, size_t count, char* err,
                                          size_t err_len) {
     using Call = void (*)(JNIEnv*, jclass, jfloatArray);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env || (!rates && count)) {
         snprintf(err, err_len, "no JavaVM, or nativePassSupportedRefreshRates is not exported");
         return -1;
@@ -2220,8 +2220,8 @@ int cordial_pass_supported_refresh_rates(void* fn, const float* rates, size_t co
         for (size_t i = 0; i < count; ++i) {
             (*arr)[i] = static_cast<jfloat>(rates[i]);
         }
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)cordial::to_jni(env, cls),
-                                   (jfloatArray)cordial::to_jni(env, arr));
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)witchbrew::to_jni(env, cls),
+                                   (jfloatArray)witchbrew::to_jni(env, arr));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2234,18 +2234,18 @@ int cordial_pass_supported_refresh_rates(void* fn, const float* rates, size_t co
 
 /// `NativeGLInterface.readLocalFlags()`: the engine reads the flag defaults it has
 /// bundled or cached on disk and returns them as a `ClientLocalFlags`. The app
-/// only calls it from a startup path Cordial does not replicate; it takes no
+/// only calls it from a startup path Witchbrew does not replicate; it takes no
 /// arguments, so calling it directly forges nothing.
-int cordial_read_local_flags(void* fn, char* err, size_t err_len) {
+int witchbrew_read_local_flags(void* fn, char* err, size_t err_len) {
     using Call = jobject (*)(JNIEnv*, jclass);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or readLocalFlags is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)cordial::to_jni(env, cls));
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jclass)witchbrew::to_jni(env, cls));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2263,31 +2263,31 @@ extern "C" {
 /// `NativeGLInterface.nativeInitClientSettings(String, String, String)I`
 ///
 /// On Android the app, not the engine, fetches `clientsettings.roblox.com` and
-/// hands the response to the engine through this. Cordial is the app, so passing
+/// hands the response to the engine through this. Witchbrew is the app, so passing
 /// it Roblox's real response is the legitimate interface: no stub, no forged
 /// server.
 ///
 /// The exact roles of the three strings are not established; they are passed
 /// through as given so the caller can vary them and read the `int` back.
-int cordial_init_client_settings(void* fn, const char* a, const char* b, const char* c,
+int witchbrew_init_client_settings(void* fn, const char* a, const char* b, const char* c,
                                  jint* out_result, char* err, size_t err_len) {
     using Call = jint (*)(JNIEnv*, jclass, jstring, jstring, jstring);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativeInitClientSettings is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        auto sa = cordial::S_pub(a ? a : "");
-        auto sb = cordial::S_pub(b ? b : "");
-        auto sc = cordial::S_pub(c ? c : "");
+        auto sa = witchbrew::S_pub(a ? a : "");
+        auto sb = witchbrew::S_pub(b ? b : "");
+        auto sc = witchbrew::S_pub(c ? c : "");
         jint result = reinterpret_cast<Call>(fn)(
             env->GetJNIEnv(),
-            (jclass)cordial::to_jni(env, cls),
-            (jstring)cordial::to_jni(env, sa),
-            (jstring)cordial::to_jni(env, sb),
-            (jstring)cordial::to_jni(env, sc));
+            (jclass)witchbrew::to_jni(env, cls),
+            (jstring)witchbrew::to_jni(env, sa),
+            (jstring)witchbrew::to_jni(env, sb),
+            (jstring)witchbrew::to_jni(env, sc));
         if (out_result) {
             *out_result = result;
         }
@@ -2306,7 +2306,7 @@ int cordial_init_client_settings(void* fn, const char* a, const char* b, const c
 /// `kUiModeNightNo`: guessing dark would be as wrong as guessing light.
 static std::atomic<int> g_ui_mode_night{-1};
 
-extern "C" void cordial_set_ui_mode_night(int night) {
+extern "C" void witchbrew_set_ui_mode_night(int night) {
     g_ui_mode_night.store(night, std::memory_order_relaxed);
 }
 
@@ -2325,27 +2325,27 @@ static std::atomic<int> g_touchscreen_present{-1};
 /// **This is latched for the session in practice, and the reason is ordering
 /// rather than policy.** `android::input::report_touchscreen` runs from the
 /// display backend's `open()`, which `bin/load/` calls before
-/// `cordial_appbridge_init`/`cordial_set_init_params`; the engine reads
+/// `witchbrew_appbridge_init`/`witchbrew_set_init_params`; the engine reads
 /// `isTouchDevice` during that initialisation and there is no call anywhere in
 /// this build by which a platform revises it afterwards. So a touchscreen
 /// plugged in after startup gets its events routed — `android::input` decides
 /// that per event — but arrives too late to change what the engine was told
 /// about the device. Writing it later is harmless and simply has no reader.
-extern "C" void cordial_set_touchscreen_present(int present) {
+extern "C" void witchbrew_set_touchscreen_present(int present) {
     g_touchscreen_present.store(present ? 1 : 0, std::memory_order_relaxed);
 }
 
 // `extern "C++"` because this whole region sits inside an `extern "C"` block,
 // and a definition in there acquires C language linkage however deep in a
 // namespace it is: `nm` on the object showed a bare `T ui_mode_night_bits`
-// against a mangled `U cordial::...` at the call site. That is the second half
+// against a mangled `U witchbrew::...` at the call site. That is the second half
 // of the same latent link failure the declarations near `Configuration`
 // describe -- `ui_mode_night_bits` has had it since it was written and only
 // escaped notice because its one caller was dead code that `--gc-sections`
 // threw away. The linkage specification is the smallest honest fix; splitting
 // the surrounding block would move a dozen unrelated entry points.
 extern "C++" {
-namespace cordial {
+namespace witchbrew {
 bool host_has_touchscreen() {
     int reported = g_touchscreen_present.load(std::memory_order_relaxed);
     // Once, and only from the first caller, because the two fields that ask are
@@ -2355,7 +2355,7 @@ bool host_has_touchscreen() {
     // got as far as looking" are different runs and both report false.
     static std::once_flag said;
     std::call_once(said, [reported] {
-        cordial_logf(CORDIAL_LOG_INFO, "input", "host touchscreen: %s (%s)", reported > 0 ? "yes" : "no",
+        witchbrew_logf(WITCHBREW_LOG_INFO, "input", "host touchscreen: %s (%s)", reported > 0 ? "yes" : "no",
                reported < 0 ? "no display backend reported a seat"
                             : "reported by the display backend");
     });
@@ -2368,46 +2368,46 @@ jint ui_mode_night_bits() {
     // and are not reachable from here; they carry the same two values.
     return g_ui_mode_night.load(std::memory_order_relaxed) > 0 ? 0x20 : 0x10;
 }
-} // namespace cordial
+} // namespace witchbrew
 } // extern "C++"
 
 /// `AConfiguration`'s half of the host locale: two bytes each, not terminated,
 /// and zero for "not set", which is also where a three-letter language goes.
 /// `name` is a locale to parse instead of the host's, for the test.
-extern "C" void cordial_host_locale(const char* name, char language[2], char country[2]) {
-    const cordial::HostLocale l = name ? cordial::parse_locale(name) : cordial::host_locale();
+extern "C" void witchbrew_host_locale(const char* name, char language[2], char country[2]) {
+    const witchbrew::HostLocale l = name ? witchbrew::parse_locale(name) : witchbrew::host_locale();
     memset(language, 0, 2);
     memset(country, 0, 2);
     if (l.language.size() == 2) memcpy(language, l.language.data(), 2);
     if (l.country.size() == 2) memcpy(country, l.country.data(), 2);
 }
 
-extern "C" void cordial_set_display_size(int width, int height) {
+extern "C" void witchbrew_set_display_size(int width, int height) {
     if (width > 0 && height > 0) {
-        cordial::set_display_size(width, height);
+        witchbrew::set_display_size(width, height);
     }
 }
 
 /// Physical pixels per density-independent pixel. Called before
 /// `initializeNativeCode`, which is the only time the engine reads the
 /// resulting `DisplayMetrics.density` (docs/analysis/log-platform.md).
-extern "C" void cordial_set_display_scale(float scale) {
-    cordial::set_display_scale(scale);
+extern "C" void witchbrew_set_display_scale(float scale) {
+    witchbrew::set_display_scale(scale);
 }
 
 /// Zero or negative is accepted and means "unknown", unlike its neighbour
 /// above which refuses it. The difference is deliberate: a display with no
 /// pixels is a bug, a display with no *reported millimetres* is an ordinary
 /// thing for a compositor to say.
-extern "C" void cordial_set_display_physical_mm(int width_mm, int height_mm) {
-    cordial::set_display_physical_mm(width_mm > 0 ? width_mm : 0,
+extern "C" void witchbrew_set_display_physical_mm(int width_mm, int height_mm) {
+    witchbrew::set_display_physical_mm(width_mm > 0 ? width_mm : 0,
                                      height_mm > 0 ? height_mm : 0);
 }
 
 /// `FlagJniInterface.nativeGetFInt(String, int)I` — read a live `FInt` back out
 /// of the engine.
 ///
-/// Read-only, and that is the point. This exists because Cordial had no way to
+/// Read-only, and that is the point. This exists because Witchbrew had no way to
 /// ask the engine what value a flag actually holds, only to push values in and
 /// infer from behaviour. That inference went wrong: setting `FLogNativeDM` in
 /// `flags.json` *silenced* the channel at every value tried, including 100,
@@ -2418,21 +2418,21 @@ extern "C" void cordial_set_display_physical_mm(int width_mm, int height_mm) {
 /// The second argument is the default the engine returns when the flag is not
 /// registered, so passing a sentinel distinguishes "set to zero" from "not a
 /// flag" — a distinction the log alone cannot make.
-int cordial_get_fint(void* fn, const char* name, jint fallback, jint* out_result,
+int witchbrew_get_fint(void* fn, const char* name, jint fallback, jint* out_result,
                      char* err, size_t err_len) {
     using Call = jint (*)(JNIEnv*, jclass, jstring, jint);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativeGetFInt is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/client/flags/FlagJniInterface");
-        auto sname = cordial::S_pub(name ? name : "");
+        auto sname = witchbrew::S_pub(name ? name : "");
         jint result = reinterpret_cast<Call>(fn)(
             env->GetJNIEnv(),
-            (jclass)cordial::to_jni(env, cls),
-            (jstring)cordial::to_jni(env, sname),
+            (jclass)witchbrew::to_jni(env, cls),
+            (jstring)witchbrew::to_jni(env, sname),
             fallback);
         if (out_result) {
             *out_result = result;
@@ -2454,12 +2454,12 @@ int cordial_get_fint(void* fn, const char* name, jint fallback, jint* out_result
 /// this path sets the engine's flags-loaded state is **not established**
 /// (docs/analysis/flag-init.md §22). The trailing `long` and `boolean` are passed
 /// through as given, like the strings.
-int cordial_init_client_settings_cached_compressed(void* fn, const void* data, size_t len,
+int witchbrew_init_client_settings_cached_compressed(void* fn, const void* data, size_t len,
                                                    const char* a, const char* b, const char* c,
                                                    long long when, int flag, jint* out_result,
                                                    char* err, size_t err_len) {
     using Call = jint (*)(JNIEnv*, jclass, jbyteArray, jstring, jstring, jstring, jlong, jboolean);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativeInitClientSettingsCachedCompressed is not exported");
         return -1;
@@ -2470,16 +2470,16 @@ int cordial_init_client_settings_cached_compressed(void* fn, const void* data, s
         if (len != 0 && data != nullptr) {
             memcpy(bytes->getArray(), data, len);
         }
-        auto sa = cordial::S_pub(a ? a : "");
-        auto sb = cordial::S_pub(b ? b : "");
-        auto sc = cordial::S_pub(c ? c : "");
+        auto sa = witchbrew::S_pub(a ? a : "");
+        auto sb = witchbrew::S_pub(b ? b : "");
+        auto sc = witchbrew::S_pub(c ? c : "");
         jint result = reinterpret_cast<Call>(fn)(
             env->GetJNIEnv(),
-            (jclass)cordial::to_jni(env, cls),
-            (jbyteArray)cordial::to_jni(env, bytes),
-            (jstring)cordial::to_jni(env, sa),
-            (jstring)cordial::to_jni(env, sb),
-            (jstring)cordial::to_jni(env, sc),
+            (jclass)witchbrew::to_jni(env, cls),
+            (jbyteArray)witchbrew::to_jni(env, bytes),
+            (jstring)witchbrew::to_jni(env, sa),
+            (jstring)witchbrew::to_jni(env, sb),
+            (jstring)witchbrew::to_jni(env, sc),
             static_cast<jlong>(when),
             static_cast<jboolean>(flag ? JNI_TRUE : JNI_FALSE));
         if (out_result) {
@@ -2500,20 +2500,20 @@ int cordial_init_client_settings_cached_compressed(void* fn, const void* data, s
 /// The finishing step of the client-settings handshake on the real app's
 /// side. Called with an empty `ArrayList` — the honest starting point, since
 /// nothing here knows what real elements the list would otherwise carry.
-int cordial_post_client_settings_loaded(void* fn, char* err, size_t err_len) {
+int witchbrew_post_client_settings_loaded(void* fn, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jclass, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativePostClientSettingsLoadedInitialization3 is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        auto list = cordial::JavaList::ctor(env, nullptr);
+        auto list = witchbrew::JavaList::ctor(env, nullptr);
         reinterpret_cast<Call>(fn)(
             env->GetJNIEnv(),
-            (jclass)cordial::to_jni(env, cls),
-            (jobject)cordial::to_jni(env, list));
+            (jclass)witchbrew::to_jni(env, cls),
+            (jobject)witchbrew::to_jni(env, list));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2537,22 +2537,22 @@ extern "C" {
 /// shapes (a flat `{"FlagName":"value"}` map vs. the doubly-wrapped
 /// `{"applicationSettings":{...}}` shape the real `ClientSettings` endpoint
 /// returns) and compare the resulting JNI trace / flags verdict.
-int cordial_preload_flag_overrides(void* fn, const char* json, char* err, size_t err_len) {
+int witchbrew_preload_flag_overrides(void* fn, const char* json, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jstring);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or nativePreloadFlagOverrides is not exported");
         return -1;
     }
     try {
-        // An instance native (per `cordial_set_init_params`'s precedent just
+        // An instance native (per `witchbrew_set_init_params`'s precedent just
         // above): the second argument is an Activity instance, not the class.
         auto activity = std::make_shared<jnivm::Object>();
-        auto s = cordial::S_pub(json ? json : "");
+        auto s = witchbrew::S_pub(json ? json : "");
         reinterpret_cast<Call>(fn)(
             env->GetJNIEnv(),
-            (jobject)cordial::to_jni(env, activity),
-            (jstring)cordial::to_jni(env, s));
+            (jobject)witchbrew::to_jni(env, activity),
+            (jstring)witchbrew::to_jni(env, s));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2574,20 +2574,20 @@ extern "C" {
 /// `MainGameActivity`, which the manifest marks `exported=false`. The chain that
 /// actually brings the client up runs through here, not through
 /// `MainGameActivity.nativeAppBridgeSetInitParams`.
-int cordial_appbridge_init(void* fn, const char* assets, int width, int height, char* err,
+int witchbrew_appbridge_init(void* fn, const char* assets, int width, int height, char* err,
                            size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or the app-bridge native is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        auto params = cordial::InitParams::Create(env, assets, width, height);
+        auto params = witchbrew::InitParams::Create(env, assets, width, height);
         reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                   (jobject)cordial::to_jni(env, cls),
-                                   (jobject)cordial::to_jni(env, params));
+                                   (jobject)witchbrew::to_jni(env, cls),
+                                   (jobject)witchbrew::to_jni(env, params));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2601,18 +2601,18 @@ int cordial_appbridge_init(void* fn, const char* assets, int width, int height, 
 /// A static native taking one `android.app.Activity` on an arbitrary class:
 /// `NativeGLInterface.initMaquettesSDK(Activity)`, which the Quest app runs on
 /// its own executor thread right after `nativeAppBridgeV2StartAppWithParams`.
-int cordial_call_static_activity(void* fn, const char* class_name, char* err, size_t err_len) {
+int witchbrew_call_static_activity(void* fn, const char* class_name, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env || !class_name) {
         snprintf(err, err_len, "no JavaVM, or the native is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass(class_name);
-        auto activity = cordial::AndroidActivity::Create(env);
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls),
-                                   (jobject)cordial::to_jni(env, activity));
+        auto activity = witchbrew::AndroidActivity::Create(env);
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls),
+                                   (jobject)witchbrew::to_jni(env, activity));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2629,16 +2629,16 @@ int cordial_call_static_activity(void* fn, const char* class_name, char* err, si
 /// `NativeGLInterface` — which is why searching the GL interface for it kept
 /// coming up empty. The Waydroid capture shows the real client calling it first,
 /// before `nativeAppBridgeV2Init`.
-int cordial_appbridge_call_bare_cls(void* fn, const char* class_name, char* err, size_t err_len) {
+int witchbrew_appbridge_call_bare_cls(void* fn, const char* class_name, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env || !class_name) {
         snprintf(err, err_len, "no JavaVM, or the native is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass(class_name);
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls));
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2654,16 +2654,16 @@ int cordial_appbridge_call_bare_cls(void* fn, const char* class_name, char* err,
 /// "Start Lua App DataModel": the Lua app shell is what Roblox actually renders
 /// on this platform, so this is the call that turns a live engine into a drawing
 /// one.
-int cordial_appbridge_call_bare(void* fn, char* err, size_t err_len) {
+int witchbrew_appbridge_call_bare(void* fn, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or the native is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls));
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2681,10 +2681,10 @@ extern "C" {
 /// `NativeGLInterface.nativeAppBridgeV2StartAppWithParams(StartAppParams)`
 ///
 /// The call that hands the engine its window. Everything before it is setup.
-int cordial_appbridge_start_app(void* fn, const char* assets, int width, int height, char* err,
+int witchbrew_appbridge_start_app(void* fn, const char* assets, int width, int height, char* err,
                                 size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or StartAppWithParams is not exported");
         return -1;
@@ -2693,11 +2693,11 @@ int cordial_appbridge_start_app(void* fn, const char* assets, int width, int hei
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
         // Reuses the android/view/Surface type registered in game_activity.cpp —
         // registering a second C++ class for the same Java name makes libjnivm throw.
-        auto surface = cordial::AppSurface::Create(env);
-        auto params = cordial::StartAppParams::Create(env, assets, width, height, surface);
+        auto surface = witchbrew::AppSurface::Create(env);
+        auto params = witchbrew::StartAppParams::Create(env, assets, width, height, surface);
         reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                   (jobject)cordial::to_jni(env, cls),
-                                   (jobject)cordial::to_jni(env, params));
+                                   (jobject)witchbrew::to_jni(env, cls),
+                                   (jobject)witchbrew::to_jni(env, params));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2712,20 +2712,20 @@ int cordial_appbridge_start_app(void* fn, const char* assets, int width, int hei
 ///
 /// The Game half's start: what Android's Java calls when the app shell
 /// publishes `Game.launch`. `*out` receives the native's own int result.
-int cordial_appbridge_start_game(void* fn, const char* assets, int width, int height,
-                                 const cordial::StartGameFields* fields, int* out, char* err,
+int witchbrew_appbridge_start_game(void* fn, const char* assets, int width, int height,
+                                 const witchbrew::StartGameFields* fields, int* out, char* err,
                                  size_t err_len) {
     using Call = jint (*)(JNIEnv*, jobject, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env || !fields) {
         snprintf(err, err_len, "no JavaVM, or StartGameWithParam is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        auto params = cordial::StartGameParams::Create(env, assets, width, height, *fields);
-        *out = reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls),
-                                          (jobject)cordial::to_jni(env, params));
+        auto params = witchbrew::StartGameParams::Create(env, assets, width, height, *fields);
+        *out = reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls),
+                                          (jobject)witchbrew::to_jni(env, params));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2740,16 +2740,16 @@ int cordial_appbridge_start_game(void* fn, const char* assets, int width, int he
 /// leave. On Android `ExperienceSession` calls it (`ih/h0.t` in the Quest
 /// build's dex); here only the development control surface does, since what
 /// the engine publishes when the player leaves is not established.
-int cordial_appbridge_leave_game(void* fn, char* err, size_t err_len) {
+int witchbrew_appbridge_leave_game(void* fn, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or LeaveGame is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/engine/jni/NativeGLInterface");
-        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)cordial::to_jni(env, cls));
+        reinterpret_cast<Call>(fn)(env->GetJNIEnv(), (jobject)witchbrew::to_jni(env, cls));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -2773,7 +2773,7 @@ static int update_surface(void* fn, const char* assets, int width, int height, b
                           char* err, size_t err_len) {
     using CallApp = void (*)(JNIEnv*, jobject, jobject, jobject);
     using CallGame = void (*)(JNIEnv*, jobject, jobject, jobject, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or the UpdateSurface native is not exported");
         return -1;
@@ -2783,20 +2783,20 @@ static int update_surface(void* fn, const char* assets, int width, int height, b
         // The same Surface and PlatformParams `StartAppWithParams` builds — one
         // registered `android/view/Surface` C++ class for the one Java name, or
         // libjnivm throws on the second registration.
-        auto surface = cordial::AppSurface::Create(env);
-        auto params = cordial::PlatformParams::Create(env, assets, width, height);
+        auto surface = witchbrew::AppSurface::Create(env);
+        auto params = witchbrew::PlatformParams::Create(env, assets, width, height);
         if (with_activity) {
-            auto activity = cordial::AndroidActivity::Create(env);
+            auto activity = witchbrew::AndroidActivity::Create(env);
             reinterpret_cast<CallGame>(fn)(env->GetJNIEnv(),
-                                           (jobject)cordial::to_jni(env, cls),
-                                           (jobject)cordial::to_jni(env, surface),
-                                           (jobject)cordial::to_jni(env, params),
-                                           (jobject)cordial::to_jni(env, activity));
+                                           (jobject)witchbrew::to_jni(env, cls),
+                                           (jobject)witchbrew::to_jni(env, surface),
+                                           (jobject)witchbrew::to_jni(env, params),
+                                           (jobject)witchbrew::to_jni(env, activity));
         } else {
             reinterpret_cast<CallApp>(fn)(env->GetJNIEnv(),
-                                          (jobject)cordial::to_jni(env, cls),
-                                          (jobject)cordial::to_jni(env, surface),
-                                          (jobject)cordial::to_jni(env, params));
+                                          (jobject)witchbrew::to_jni(env, cls),
+                                          (jobject)witchbrew::to_jni(env, surface),
+                                          (jobject)witchbrew::to_jni(env, params));
         }
         return 0;
     } catch (const std::exception& e) {
@@ -2808,12 +2808,12 @@ static int update_surface(void* fn, const char* assets, int width, int height, b
     }
 }
 
-int cordial_appbridge_update_surface_app(void* fn, const char* assets, int width, int height,
+int witchbrew_appbridge_update_surface_app(void* fn, const char* assets, int width, int height,
                                          char* err, size_t err_len) {
     return update_surface(fn, assets, width, height, /*with_activity=*/false, err, err_len);
 }
 
-int cordial_appbridge_update_surface_game(void* fn, const char* assets, int width, int height,
+int witchbrew_appbridge_update_surface_game(void* fn, const char* assets, int width, int height,
                                           char* err, size_t err_len) {
     return update_surface(fn, assets, width, height, /*with_activity=*/true, err, err_len);
 }
@@ -2828,11 +2828,11 @@ extern "C" {
 /// Android's `Application.ActivityLifecycleCallbacks` fires these as the Activity
 /// moves through its states, and the engine stores per-Activity context —
 /// including the JNI environment it later reaches through — when it does.
-/// Nothing in Cordial was driving them, which is why the engine held a null
+/// Nothing in Witchbrew was driving them, which is why the engine held a null
 /// environment on the game thread and faulted calling FindClass through it.
-int cordial_activity_lifecycle(void* fn, const char* activity, char* err, size_t err_len) {
+int witchbrew_activity_lifecycle(void* fn, const char* activity, char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jstring);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or the lifecycle native is not exported");
         return -1;
@@ -2840,10 +2840,10 @@ int cordial_activity_lifecycle(void* fn, const char* activity, char* err, size_t
     try {
         auto cls = env->GetClass(
             "com/roblox/universalapp/activitylifecyclecallbacks/JNIActivityLifecycleCallbacks");
-        auto name = cordial::S_pub(activity);
+        auto name = witchbrew::S_pub(activity);
         reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                   (jobject)cordial::to_jni(env, cls),
-                                   (jstring)cordial::to_jni(env, name));
+                                   (jobject)witchbrew::to_jni(env, cls),
+                                   (jstring)witchbrew::to_jni(env, name));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());

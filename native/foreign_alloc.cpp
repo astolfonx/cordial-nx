@@ -11,7 +11,7 @@
 // and is deliberately not wrapped: no such format is in `libroblox.so`, and the
 // variadic family is on a hot path.
 
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 #include <atomic>
 #include <cerrno>
@@ -49,13 +49,13 @@ extern "C" {
 ///
 /// The format is logged and the arguments are not: the arguments are whatever
 /// the engine was formatting, and a log line is the wrong place for them.
-int cordial_vasprintf(char** strp, const char* fmt, va_list ap) {
+int witchbrew_vasprintf(char** strp, const char* fmt, va_list ap) {
     (void)ap;
     if (strp) {
         *strp = nullptr;
     }
     if (may_log(g_vasprintf_logged)) {
-        cordial_logf(CORDIAL_LOG_WARN, "linker",
+        witchbrew_logf(WITCHBREW_LOG_WARN, "linker",
                      "vasprintf(fmt=\"%.80s\") refused with ENOMEM: a glibc block "
                      "cannot be freed by the engine's allocator (this path was inferred "
                      "unreachable, and has now been reached)",
@@ -76,10 +76,10 @@ int cordial_vasprintf(char** strp, const char* fmt, va_list ap) {
 /// allocate the buffer for this form, so a caller that inspects it reads the
 /// truth about what did not happen. A non-null buffer keeps every glibc result,
 /// including `EINVAL` for a zero size and `ERANGE` for one that is too small.
-char* cordial_getcwd(char* buf, size_t size) {
+char* witchbrew_getcwd(char* buf, size_t size) {
     if (!buf) {
         if (may_log(g_getcwd_logged)) {
-            cordial_logf(CORDIAL_LOG_WARN, "linker",
+            witchbrew_logf(WITCHBREW_LOG_WARN, "linker",
                          "getcwd(NULL, %zu) refused with ENOMEM: a glibc block cannot "
                          "be freed by the engine's allocator (this path was inferred unreachable, "
                          "and has now been reached)",
@@ -91,15 +91,15 @@ char* cordial_getcwd(char* buf, size_t size) {
     return ::getcwd(buf, size);
 }
 
-struct CordialAllocSymbol {
+struct WitchbrewAllocSymbol {
     const char* name;
     void* addr;
 };
 
-const CordialAllocSymbol* cordial_alloc_symbols(size_t* count) {
-    static const CordialAllocSymbol table[] = {
-        {"vasprintf", reinterpret_cast<void*>(&cordial_vasprintf)},
-        {"getcwd", reinterpret_cast<void*>(&cordial_getcwd)},
+const WitchbrewAllocSymbol* witchbrew_alloc_symbols(size_t* count) {
+    static const WitchbrewAllocSymbol table[] = {
+        {"vasprintf", reinterpret_cast<void*>(&witchbrew_vasprintf)},
+        {"getcwd", reinterpret_cast<void*>(&witchbrew_getcwd)},
     };
     *count = sizeof(table) / sizeof(table[0]);
     return table;

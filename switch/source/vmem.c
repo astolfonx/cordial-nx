@@ -22,7 +22,7 @@
 // soon as a page of it may be accessed. Address space alone still costs
 // nothing, but memory the engine opens and never touches does, and when the
 // heap runs out the engine is told ENOMEM.
-#include "cordial.h"
+#include "witchbrew.h"
 #include <errno.h>
 #include <malloc.h>
 #include <stdlib.h>

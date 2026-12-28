@@ -1,6 +1,6 @@
 // One log, on the SD card and on the screen. Flushed per line: the line before
 // a crash is the one that matters.
-#include "cordial.h"
+#include "witchbrew.h"
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -17,8 +17,8 @@ __attribute__((weak)) void screen_dialog(const char* text) {}
 
 void log_open(void) {
     mkdir("sdmc:/switch", 0777);
-    mkdir(CORDIAL_DIR, 0777);
-    g_file = fopen(CORDIAL_DIR "/witchbrew.log", "w");
+    mkdir(WITCHBREW_DIR, 0777);
+    g_file = fopen(WITCHBREW_DIR "/witchbrew.log", "w");
     screen_init();
     g_console = true;
 }

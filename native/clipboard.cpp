@@ -1,21 +1,21 @@
 // Copy out of Roblox, and the message-bus subscription it arrives on.
 //
 // **The engine does not ask for `android.content.ClipboardManager`**: the dex
-// references it for Roblox's Java, which Cordial stands in for. `libroblox.so` has
+// references it for Roblox's Java, which Witchbrew stands in for. `libroblox.so` has
 // no clipboard native. `setClipboardText` is a message-bus message id
-// (`ExternalContentSharing.setClipboardText`), so the engine publishes and Cordial
+// (`ExternalContentSharing.setClipboardText`), so the engine publishes and Witchbrew
 // has to be the subscriber, as with `cookies.cpp` and `deeplink.cpp`. The `share*`
 // ids have native getters; this one does not, hence the spelled-out string.
 //
 // Pasting *into* Roblox involves no JNI: Android's `EditText` over the GL surface
-// does it (see `CordialTextBoxInfo`), and Cordial's equivalent is
+// does it (see `WitchbrewTextBoxInfo`), and Witchbrew's equivalent is
 // `android::clipboard::paste_into_engine`.
 //
 // **Nothing in this file prints a clipboard value.** It is counted and handed on;
 // the trace reports the message id and byte count.
 //
 // The subscribe machinery here is shared by other subscribers:
-// `cordial_messagebus_subscribe` keeps a callback and a `Connection` per message
+// `witchbrew_messagebus_subscribe` keeps a callback and a `Connection` per message
 // id, so one subscriber cannot overwrite another's.
 
 #include <jnivm.h>
@@ -30,10 +30,10 @@
 #include <vector>
 #include <unordered_map>
 
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 #include "permissions_transport.h"
 
-namespace cordial {
+namespace witchbrew {
 
 using jnivm::Class;
 using jnivm::ENV;
@@ -61,7 +61,7 @@ struct Subscription {
     std::atomic<long long> connection_ptr{0};
 };
 
-/// One entry per message id ever passed to `cordial_messagebus_subscribe`.
+/// One entry per message id ever passed to `witchbrew_messagebus_subscribe`.
 ///
 /// A map rather than a single slot: see the file comment for the bug a single
 /// slot causes as soon as a second subscriber exists. Guarded by a mutex
@@ -91,9 +91,9 @@ Subscription& subscription_for(const std::string& message_id) {
     return *slot;
 }
 
-// `CORDIAL_LOG=clipboard=trace`.
+// `WITCHBREW_LOG=clipboard=trace`.
 bool trace() {
-    return cordial_log_enabled(CORDIAL_LOG_TRACE, "clipboard");
+    return witchbrew_log_enabled(WITCHBREW_LOG_TRACE, "clipboard");
 }
 
 } // namespace
@@ -122,7 +122,7 @@ public:
         const std::string json =
             payload ? static_cast<const std::string&>(*payload) : std::string();
         if (trace()) {
-            cordial_logf(CORDIAL_LOG_TRACE, "clipboard", "messagebus: %s published %zu bytes%s",
+            witchbrew_logf(WITCHBREW_LOG_TRACE, "clipboard", "messagebus: %s published %zu bytes%s",
                     (cb && !cb->message_id.empty()) ? cb->message_id.c_str() : "(unknown id)",
                     json.size(), (cb && cb->sink) ? "" : " and nothing is listening");
         }
@@ -199,7 +199,7 @@ public:
             answered = h->sink(json.c_str(), out, sizeof out) != 0;
         }
         if (trace()) {
-            cordial_logf(CORDIAL_LOG_TRACE, "clipboard", "messagebus: request %s: %zu bytes in, %s",
+            witchbrew_logf(WITCHBREW_LOG_TRACE, "clipboard", "messagebus: request %s: %zu bytes in, %s",
                     (h && !h->method_id.empty()) ? h->method_id.c_str() : "(unknown)",
                     json.size(), answered ? "answered" : "no handler");
         }
@@ -253,7 +253,7 @@ public:
 
         char out[1024] = {0};
         const bool answered = h && h->sink && h->sink(payload.c_str(), out, sizeof out) != 0;
-        cordial_logf(CORDIAL_LOG_DEBUG, "bridge", "async request %s.%s: %s", protocol, method,
+        witchbrew_logf(WITCHBREW_LOG_DEBUG, "bridge", "async request %s.%s: %s", protocol, method,
                 answered ? "answering" : "no answer");
         if (!answered || !h->respond || !env) {
             return;
@@ -272,7 +272,7 @@ public:
             auto jresp = std::make_shared<String>(std::string(out));
             auto jtelemetry = std::make_shared<String>(std::string("{}"));
             const bool dual = permissions::uses_dual_response(h->dual_response, protocol);
-            cordial_logf(CORDIAL_LOG_DEBUG, "bridge", "async response %s.%s: transport=%s", protocol,
+            witchbrew_logf(WITCHBREW_LOG_DEBUG, "bridge", "async response %s.%s: transport=%s", protocol,
                     method, dual ? "protocol+async" : "async");
             permissions::deliver_response({
                 env->GetJNIEnv(),
@@ -288,10 +288,10 @@ public:
                 h->dual_response,
             });
         } catch (const std::exception& e) {
-            cordial_logf(CORDIAL_LOG_WARN, "bridge", "async response %s.%s failed: %s", protocol,
+            witchbrew_logf(WITCHBREW_LOG_WARN, "bridge", "async response %s.%s failed: %s", protocol,
                     method, e.what());
         } catch (...) {
-            cordial_logf(CORDIAL_LOG_WARN, "bridge", "async response %s.%s failed", protocol, method);
+            witchbrew_logf(WITCHBREW_LOG_WARN, "bridge", "async response %s.%s failed", protocol, method);
         }
     }
 
@@ -326,7 +326,7 @@ static std::vector<std::shared_ptr<MessageBusRequestHandlerAsyncRaw>>& async_req
 /// overwrites the first registration, which is the exact mistake this file's
 /// header describes happening once already. Every subscriber, clipboard
 /// included, shares this one registration and gets its own `Subscription`
-/// through `cordial_messagebus_subscribe` instead.
+/// through `witchbrew_messagebus_subscribe` instead.
 void register_clipboard_classes(jnivm::ENV* env) {
     MessageBusRawCallback::Register(env);
     MessageBusConnection::Register(env);
@@ -334,7 +334,7 @@ void register_clipboard_classes(jnivm::ENV* env) {
     MessageBusRequestHandlerAsyncRaw::Register(env);
 }
 
-} // namespace cordial
+} // namespace witchbrew
 
 extern "C" {
 
@@ -342,40 +342,40 @@ extern "C" {
 /// Connection`
 ///
 /// One callback and one `Connection` per `message_id`, kept alive. `sink` may be
-/// null (the `CORDIAL_SKIP_CLIPBOARD=1` control). It is installed **before**
+/// null (the `WITCHBREW_SKIP_CLIPBOARD=1` control). It is installed **before**
 /// subscribing, because the bus may deliver synchronously from inside
 /// `doSubscribeRaw`.
 ///
 /// The third argument is passed `false`; its meaning is **INFERRED** (a replay
 /// option) from position and type. The class is passed as the receiver, as in
 /// `deeplink.cpp`.
-int cordial_messagebus_subscribe(void* fn, const char* message_id, void (*sink)(const char*),
+int witchbrew_messagebus_subscribe(void* fn, const char* message_id, void (*sink)(const char*),
                                  char* err, size_t err_len) {
     using Call = jobject (*)(JNIEnv*, jobject, jstring, jobject, jboolean);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env || !message_id) {
         snprintf(err, err_len, "no JavaVM, or doSubscribeRaw is not exported");
         return -1;
     }
     const std::string id(message_id);
-    auto& sub = cordial::subscription_for(id);
+    auto& sub = witchbrew::subscription_for(id);
     try {
         auto cls = env->GetClass("com/roblox/universalapp/messagebus/MessageBus");
-        auto cb = std::make_shared<cordial::MessageBusRawCallback>();
+        auto cb = std::make_shared<witchbrew::MessageBusRawCallback>();
         cb->sink = sink;
         cb->message_id = id;
-        auto jid = std::make_shared<cordial::String>(id);
+        auto jid = std::make_shared<witchbrew::String>(id);
         // Parked before the call, not after: the bus may deliver a message
         // synchronously from inside this very call, and a callback owned only
         // by a local would already be a candidate for collection.
         sub.callback = cb;
         jobject r = reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                               (jobject)cordial::to_jni(env, cls),
-                                               (jstring)cordial::to_jni(env, jid),
-                                               (jobject)cordial::to_jni(env, cb),
+                                               (jobject)witchbrew::to_jni(env, cls),
+                                               (jstring)witchbrew::to_jni(env, jid),
+                                               (jobject)witchbrew::to_jni(env, cb),
                                                (jboolean) false);
-        auto* conn = dynamic_cast<cordial::MessageBusConnection*>(
-            reinterpret_cast<cordial::Object*>(r));
+        auto* conn = dynamic_cast<witchbrew::MessageBusConnection*>(
+            reinterpret_cast<witchbrew::Object*>(r));
         if (conn) {
             sub.connection_ptr.store(static_cast<long long>(conn->ptr),
                                      std::memory_order_release);
@@ -407,36 +407,36 @@ int cordial_messagebus_subscribe(void* fn, const char* message_id, void (*sink)(
 ///
 /// `fn` is `Java_com_roblox_universalapp_messagebus_MessageBus_setRequestHandlerRaw`.
 /// Note the arity: five, not four. The second parameter is the receiver, and
-/// the class goes there -- the same trick `cordial_messagebus_subscribe` and
+/// the class goes there -- the same trick `witchbrew_messagebus_subscribe` and
 /// `deeplink.cpp`'s `publishRaw` caller already rely on against this engine.
 ///
 /// Unlike a subscription this returns nothing, so there is no `Connection` to
 /// confirm it with. "Did not throw" is the whole of the available evidence,
 /// and the only real confirmation is a request arriving.
-extern "C" int cordial_messagebus_set_request_handler(
+extern "C" int witchbrew_messagebus_set_request_handler(
     void* fn, const char* protocol, const char* method,
     int (*sink)(const char*, char*, size_t), char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jstring, jstring, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env || !protocol || !method) {
         snprintf(err, err_len, "no JavaVM, or setRequestHandlerRaw is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/universalapp/messagebus/MessageBus");
-        auto handler = std::make_shared<cordial::MessageBusRequestHandlerRaw>();
+        auto handler = std::make_shared<witchbrew::MessageBusRequestHandlerRaw>();
         handler->sink = sink;
         handler->method_id = std::string(protocol) + "." + method;
-        auto jproto = std::make_shared<cordial::String>(std::string(protocol));
-        auto jmethod = std::make_shared<cordial::String>(std::string(method));
+        auto jproto = std::make_shared<witchbrew::String>(std::string(protocol));
+        auto jmethod = std::make_shared<witchbrew::String>(std::string(method));
         // Held before the call: the bus may deliver a request synchronously
         // from inside it, exactly as the subscribe path may deliver a message.
-        cordial::request_handlers().push_back(handler);
+        witchbrew::request_handlers().push_back(handler);
         reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                   (jobject)cordial::to_jni(env, cls),
-                                   (jstring)cordial::to_jni(env, jproto),
-                                   (jstring)cordial::to_jni(env, jmethod),
-                                   (jobject)cordial::to_jni(env, handler));
+                                   (jobject)witchbrew::to_jni(env, cls),
+                                   (jstring)witchbrew::to_jni(env, jproto),
+                                   (jstring)witchbrew::to_jni(env, jmethod),
+                                   (jobject)witchbrew::to_jni(env, handler));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -453,43 +453,43 @@ extern "C" int cordial_messagebus_set_request_handler(
 /// `set_fn` is `setRequestHandlerAsyncRaw`, `publish_fn` is
 /// `publishProtocolMethodResponseRaw`, and `respond_fn` is
 /// `callResponseHandlerRaw`. All are exported natives on `MessageBus` and take
-/// the class as their receiver, like `cordial_messagebus_set_request_handler`.
+/// the class as their receiver, like `witchbrew_messagebus_set_request_handler`.
 /// The publish prototype is `(JNIEnv*, jobject, protocol, method, response,
 /// code, telemetry)`, matching Mocktail's public PermissionsProtocol bridge.
 /// "Did not throw" is again the whole of the evidence until a request arrives.
-extern "C" int cordial_messagebus_set_request_handler_async(
+extern "C" int witchbrew_messagebus_set_request_handler_async(
     void* set_fn, void* publish_fn, void* respond_fn, int dual_response,
     const char* protocol, const char* method,
     int (*sink)(const char*, char*, size_t), char* err, size_t err_len) {
     using Call = void (*)(JNIEnv*, jobject, jstring, jstring, jobject);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!set_fn || !respond_fn || !env || !protocol || !method) {
         snprintf(err, err_len, "no JavaVM, or setRequestHandlerAsyncRaw/callResponseHandlerRaw is not exported");
         return -1;
     }
-    if (cordial::permissions::uses_dual_response(dual_response != 0, protocol) && !publish_fn) {
+    if (witchbrew::permissions::uses_dual_response(dual_response != 0, protocol) && !publish_fn) {
         snprintf(err, err_len, "publishProtocolMethodResponseRaw is not exported");
         return -1;
     }
     try {
         auto cls = env->GetClass("com/roblox/universalapp/messagebus/MessageBus");
-        auto handler = std::make_shared<cordial::MessageBusRequestHandlerAsyncRaw>();
+        auto handler = std::make_shared<witchbrew::MessageBusRequestHandlerAsyncRaw>();
         handler->sink = sink;
-        handler->publish = reinterpret_cast<cordial::permissions::PublishProtocolMethodResponseRaw>(
+        handler->publish = reinterpret_cast<witchbrew::permissions::PublishProtocolMethodResponseRaw>(
             publish_fn);
         handler->respond =
-            reinterpret_cast<cordial::permissions::CallResponseHandlerRaw>(respond_fn);
+            reinterpret_cast<witchbrew::permissions::CallResponseHandlerRaw>(respond_fn);
         handler->dual_response = dual_response != 0;
         handler->protocol = protocol;
         handler->method = method;
-        auto jproto = std::make_shared<cordial::String>(std::string(protocol));
-        auto jmethod = std::make_shared<cordial::String>(std::string(method));
-        cordial::async_request_handlers().push_back(handler);
+        auto jproto = std::make_shared<witchbrew::String>(std::string(protocol));
+        auto jmethod = std::make_shared<witchbrew::String>(std::string(method));
+        witchbrew::async_request_handlers().push_back(handler);
         reinterpret_cast<Call>(set_fn)(env->GetJNIEnv(),
-                                       (jobject)cordial::to_jni(env, cls),
-                                       (jstring)cordial::to_jni(env, jproto),
-                                       (jstring)cordial::to_jni(env, jmethod),
-                                       (jobject)cordial::to_jni(env, handler));
+                                       (jobject)witchbrew::to_jni(env, cls),
+                                       (jstring)witchbrew::to_jni(env, jproto),
+                                       (jstring)witchbrew::to_jni(env, jmethod),
+                                       (jobject)witchbrew::to_jni(env, handler));
         return 0;
     } catch (const std::exception& e) {
         snprintf(err, err_len, "%s", e.what());
@@ -500,18 +500,18 @@ extern "C" int cordial_messagebus_set_request_handler_async(
     }
 }
 
-/// The `long` inside the `Connection` a prior `cordial_messagebus_subscribe`
+/// The `long` inside the `Connection` a prior `witchbrew_messagebus_subscribe`
 /// for `message_id` returned, or 0 when that id was never subscribed or the
 /// engine handed back something this side could not read as a `Connection`.
-/// Feeds `cordial_messagebus_is_connected`; on its own it means only that a
+/// Feeds `witchbrew_messagebus_is_connected`; on its own it means only that a
 /// `Connection` came back at all.
-long long cordial_messagebus_connection_ptr(const char* message_id) {
+long long witchbrew_messagebus_connection_ptr(const char* message_id) {
     if (!message_id) {
         return 0;
     }
-    std::lock_guard<std::mutex> lock(cordial::g_subscriptions_mutex);
-    auto it = cordial::g_subscriptions.find(message_id);
-    if (it == cordial::g_subscriptions.end() || !it->second) {
+    std::lock_guard<std::mutex> lock(witchbrew::g_subscriptions_mutex);
+    auto it = witchbrew::g_subscriptions.find(message_id);
+    if (it == witchbrew::g_subscriptions.end() || !it->second) {
         return 0;
     }
     return it->second->connection_ptr.load(std::memory_order_acquire);
@@ -521,10 +521,10 @@ long long cordial_messagebus_connection_ptr(const char* message_id) {
 /// address. Writes 1 or 0 into `*out_connected`. Unchanged in shape from
 /// clipboard's original version: the address alone is what the native wants,
 /// so this does not need to know which message id it came from.
-int cordial_messagebus_is_connected(void* fn, long long ptr, int* out_connected, char* err,
+int witchbrew_messagebus_is_connected(void* fn, long long ptr, int* out_connected, char* err,
                                     size_t err_len) {
     using Call = jboolean (*)(JNIEnv*, jobject, jlong);
-    auto* env = cordial::process_env();
+    auto* env = witchbrew::process_env();
     if (!fn || !env) {
         snprintf(err, err_len, "no JavaVM, or isConnected is not exported");
         return -1;
@@ -536,7 +536,7 @@ int cordial_messagebus_is_connected(void* fn, long long ptr, int* out_connected,
     try {
         auto cls = env->GetClass("com/roblox/universalapp/messagebus/Connection");
         jboolean r = reinterpret_cast<Call>(fn)(env->GetJNIEnv(),
-                                                (jobject)cordial::to_jni(env, cls),
+                                                (jobject)witchbrew::to_jni(env, cls),
                                                 static_cast<jlong>(ptr));
         if (out_connected) {
             *out_connected = r ? 1 : 0;

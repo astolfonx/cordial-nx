@@ -1,8 +1,8 @@
 //! Open Sound System output, for machines with no sound daemon (ADR-023).
 //!
 //! `/dev/dsp` is a file: three `ioctl`s to agree a format, then `write()`. The
-//! device is **exclusive on most drivers**, so while Cordial holds it nothing else
-//! gets sound; that is why it is opt-in behind `CORDIAL_AUDIO_HOST=oss`.
+//! device is **exclusive on most drivers**, so while Witchbrew holds it nothing else
+//! gets sound; that is why it is opt-in behind `WITCHBREW_AUDIO_HOST=oss`.
 //!
 //! ## The write is the clock
 //!
@@ -17,7 +17,7 @@
 //! are multiplied and clamped on the audio thread.
 
 #include "pipewire_backend.h"
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 #include <atomic>
 #include <cstdio>
@@ -25,26 +25,26 @@
 #include <thread>
 #include <vector>
 
-#if defined(CORDIAL_HAVE_OSS)
+#if defined(WITCHBREW_HAVE_OSS)
 
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/soundcard.h>
 #include <unistd.h>
 
-namespace cordial::audio {
+namespace witchbrew::audio {
 namespace {
 
-/// What the engine is given, and what Cordial converts from.
+/// What the engine is given, and what Witchbrew converts from.
 constexpr uint32_t kChannels = 2;
 constexpr uint32_t kRate = 48000;
 /// Frames per write. About 10 ms at 48 kHz -- small enough that stopping is
 /// responsive, large enough that the syscall rate is unremarkable.
 constexpr uint32_t kPeriod = 480;
 
-/// `CORDIAL_AUDIO_DEVICE`, or the conventional node.
+/// `WITCHBREW_AUDIO_DEVICE`, or the conventional node.
 const char* device_path() {
-    const char* env = std::getenv("CORDIAL_AUDIO_DEVICE");
+    const char* env = std::getenv("WITCHBREW_AUDIO_DEVICE");
     if (env && env[0] != '\0') return env;
     return "/dev/dsp";
 }
@@ -124,7 +124,7 @@ void OssStream::writer() {
                 // fails for anything but a signal has lost the device, and
                 // retrying into it would spin. Reported once, then the stream
                 // stops -- a gap that says so beats one that busy-loops.
-                cordial_logf(CORDIAL_LOG_ERROR, "audio",
+                witchbrew_logf(WITCHBREW_LOG_ERROR, "audio",
                     "write to %s failed: %s; the stream is stopping.",
                     device_path(), std::strerror(errno));
                 return;
@@ -139,7 +139,7 @@ bool OssStream::open(uint32_t, bool, const char*, const char*, FillCallback cb, 
     const char* path = device_path();
     fd_ = ::open(path, O_WRONLY | O_CLOEXEC);
     if (fd_ < 0) {
-        cordial_logf(CORDIAL_LOG_WARN, "audio", "cannot open %s: %s", path,
+        witchbrew_logf(WITCHBREW_LOG_WARN, "audio", "cannot open %s: %s", path,
                      std::strerror(errno));
         return false;
     }
@@ -150,21 +150,21 @@ bool OssStream::open(uint32_t, bool, const char*, const char*, FillCallback cb, 
     // wrong pitch rather than as an error.
     int fmt = AFMT_S16_NE;
     if (::ioctl(fd_, SNDCTL_DSP_SETFMT, &fmt) < 0 || fmt != AFMT_S16_NE) {
-        cordial_logf(CORDIAL_LOG_WARN, "audio",
+        witchbrew_logf(WITCHBREW_LOG_WARN, "audio",
             "%s will not take 16-bit native-endian PCM.", path);
         close();
         return false;
     }
     int ch = static_cast<int>(kChannels);
     if (::ioctl(fd_, SNDCTL_DSP_CHANNELS, &ch) < 0) {
-        cordial_logf(CORDIAL_LOG_WARN, "audio", "%s refused %u channels.", path,
+        witchbrew_logf(WITCHBREW_LOG_WARN, "audio", "%s refused %u channels.", path,
                      kChannels);
         close();
         return false;
     }
     int rate = static_cast<int>(kRate);
     if (::ioctl(fd_, SNDCTL_DSP_SPEED, &rate) < 0) {
-        cordial_logf(CORDIAL_LOG_WARN, "audio", "%s refused %u Hz.", path, kRate);
+        witchbrew_logf(WITCHBREW_LOG_WARN, "audio", "%s refused %u Hz.", path, kRate);
         close();
         return false;
     }
@@ -183,7 +183,7 @@ bool OssStream::open(uint32_t, bool, const char*, const char*, FillCallback cb, 
     user_ = user;
     quit_.store(false, std::memory_order_relaxed);
 
-    cordial_logf(CORDIAL_LOG_INFO, "audio", "%s at %u Hz, %u channels, %u-frame periods",
+    witchbrew_logf(WITCHBREW_LOG_INFO, "audio", "%s at %u Hz, %u channels, %u-frame periods",
                  path, rate_, channels_, period_);
     thread_ = std::thread([this] { writer(); });
     return true;
@@ -227,11 +227,11 @@ bool oss_available() {
 
 std::unique_ptr<OutputStream> make_oss_stream() { return std::make_unique<OssStream>(); }
 
-} // namespace cordial::audio
+} // namespace witchbrew::audio
 
-#else // !CORDIAL_HAVE_OSS
+#else // !WITCHBREW_HAVE_OSS
 
-namespace cordial::audio {
+namespace witchbrew::audio {
 
 // Built without <sys/soundcard.h>. Honest rather than absent, so the selector
 // can tell a run that asked for OSS that it did not get it.
@@ -239,6 +239,6 @@ bool oss_available() { return false; }
 
 std::unique_ptr<OutputStream> make_oss_stream() { return nullptr; }
 
-} // namespace cordial::audio
+} // namespace witchbrew::audio
 
 #endif

@@ -1,13 +1,13 @@
 // Android's liblog, implemented against the client's log subscriber: every call
-// becomes a `CORDIAL_LOG` line under target `engine` (ADR-075). Roblox narrates
+// becomes a `WITCHBREW_LOG` line under target `engine` (ADR-075). Roblox narrates
 // its own startup through it.
 //
-// Nothing parses this channel. `cordial_runtime::bloxstrap_rpc` reads the engine's
+// Nothing parses this channel. `witchbrew_runtime::bloxstrap_rpc` reads the engine's
 // own log file under `appData/logs/`, which has a settled format.
 //
 // C++ because three of the six entry points are variadic.
 
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -34,19 +34,19 @@ enum {
 
 namespace {
 
-/// The `CORDIAL_LOG` level (ADR-075) for an Android priority, under target
+/// The `WITCHBREW_LOG` level (ADR-075) for an Android priority, under target
 /// `engine`. The default is `engine=debug`: INFO hides lines such as the flag
 /// provider's registration, whose absence then reads as a failure
 /// (docs/analysis/flag-init.md §41), and DEBUG is not much noisier. VERBOSE is
-/// genuinely chatty; `CORDIAL_LOG=engine=trace` shows it.
+/// genuinely chatty; `WITCHBREW_LOG=engine=trace` shows it.
 int level_of(int prio) {
     switch (prio) {
-        case ANDROID_LOG_VERBOSE: return CORDIAL_LOG_TRACE;
-        case ANDROID_LOG_DEBUG:   return CORDIAL_LOG_DEBUG;
-        case ANDROID_LOG_WARN:    return CORDIAL_LOG_WARN;
+        case ANDROID_LOG_VERBOSE: return WITCHBREW_LOG_TRACE;
+        case ANDROID_LOG_DEBUG:   return WITCHBREW_LOG_DEBUG;
+        case ANDROID_LOG_WARN:    return WITCHBREW_LOG_WARN;
         case ANDROID_LOG_ERROR:
-        case ANDROID_LOG_FATAL:   return CORDIAL_LOG_ERROR;
-        default:                  return CORDIAL_LOG_INFO;
+        case ANDROID_LOG_FATAL:   return WITCHBREW_LOG_ERROR;
+        default:                  return WITCHBREW_LOG_INFO;
     }
 }
 
@@ -54,12 +54,12 @@ int level_of(int prio) {
 /// which stamps it. The tag leads the message; the buffer id is ignored.
 void emit(int prio, const char* tag, const char* text) {
     int level = level_of(prio);
-    if (!cordial_log_enabled(level, "engine")) {
+    if (!witchbrew_log_enabled(level, "engine")) {
         return;
     }
     char line[4200];
     snprintf(line, sizeof(line), "%s: %s", tag ? tag : "(no tag)", text ? text : "(null)");
-    cordial_log(level, "engine", line);
+    witchbrew_log(level, "engine", line);
 }
 
 int __android_log_write(int prio, const char* tag, const char* text) {
@@ -119,19 +119,19 @@ void android_set_abort_message(const char* msg) {
 
 /// Table of everything above, for the Rust symbol table to install.
 ///
-/// The functions have internal linkage on purpose. Cordial links the AOSP bionic
+/// The functions have internal linkage on purpose. Witchbrew links the AOSP bionic
 /// linker into the same binary and it defines `__android_log_write` and
 /// `android_set_abort_message` for its own logging; exporting a second copy is a
 /// duplicate-symbol error. Roblox never resolves these by name through the host
-/// linker anyway — they reach it through this table and Cordial's virtual
+/// linker anyway — they reach it through this table and Witchbrew's virtual
 /// `liblog.so`, which is the only path that matters.
-extern "C" struct CordialSymbol {
+extern "C" struct WitchbrewSymbol {
     const char* name;
     void* addr;
 };
 
-extern "C" const CordialSymbol* cordial_liblog_symbols(size_t* count) {
-    static const CordialSymbol table[] = {
+extern "C" const WitchbrewSymbol* witchbrew_liblog_symbols(size_t* count) {
+    static const WitchbrewSymbol table[] = {
         {"__android_log_write", (void*)&__android_log_write},
         {"__android_log_buf_write", (void*)&__android_log_buf_write},
         {"__android_log_print", (void*)&__android_log_print},

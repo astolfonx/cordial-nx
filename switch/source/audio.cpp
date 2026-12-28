@@ -10,15 +10,15 @@
 #include <cstring>
 #include <thread>
 
-#include "cordial_log.h"
+#include "witchbrew_log.h"
 
 extern "C" {
-#include "cordial.h"
+#include "witchbrew.h"
 }
 
-extern "C" int cordial_audio_backend_is_aaudio(void) { return 0; }  // OpenSL ES, always
+extern "C" int witchbrew_audio_backend_is_aaudio(void) { return 0; }  // OpenSL ES, always
 
-namespace cordial::audio {
+namespace witchbrew::audio {
 namespace {
 constexpr uint32_t kRate = 48000, kFrames = 480, kBuffers = 4;
 constexpr const char* kSink = "audout";
@@ -228,4 +228,4 @@ bool CaptureStream::failed() const { return true; }
 uint32_t CaptureStream::read(void*, uint32_t) { return 0; }
 uint64_t CaptureStream::dropped_bytes() const { return 0; }
 uint32_t active_capture_streams() { return 0; }
-}  // namespace cordial::audio
+}  // namespace witchbrew::audio

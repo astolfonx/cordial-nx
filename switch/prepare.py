@@ -51,7 +51,7 @@ def write(path, src):
 
 
 def engine_version(data):
-    """The one four-part 2.x version in the library, as crates/cordial-update/src/engine.rs reads it."""
+    """The one four-part 2.x version in the library, as crates/witchbrew-update/src/engine.rs reads it."""
     found = {m.group().decode() for m in re.finditer(rb"(?<![0-9.])2(?:\.[0-9]+){3}(?![0-9.])", data) if 9 <= len(m.group()) <= 20}
     if len(found) != 1:
         fail(f"no unique engine version in libroblox.so (found {sorted(found) or 'none'}); name it with --engine-version")
@@ -106,7 +106,7 @@ def main():
         fail(f"{a.sd} is not a folder")
     if not a.apk and not a.settings_only:
         fail("name your Roblox APK, or pass --settings-only")
-    root = os.path.join(a.sd, "switch", "cordial")
+    root = os.path.join(a.sd, "switch", "witchbrew")
 
     if not a.settings_only:
         library, assets, abis = None, {}, set()

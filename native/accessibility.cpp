@@ -1,5 +1,5 @@
 // Roblox's Android accessibility surface, mirrored to Rust
-// (`crates/cordial-runtime/src/android/accessibility.rs`), which turns it into
+// (`crates/witchbrew-runtime/src/android/accessibility.rs`), which turns it into
 // AT-SPI.
 //
 // **Nothing here is ever reached: Roblox exposes no accessibility tree on
@@ -9,14 +9,14 @@
 // - `libroblox.so` exports no `Java_*` native mentioning accessibility, so a provider has nothing to pull from.
 // - No dex class under `com/roblox/` is an accessibility provider.
 // - The dex has no `com/roblox/**` `View` or `Surface` subclass for virtual descendants to hang off.
-// - A run with `CORDIAL_ACCESSIBILITY=1` and the AT-SPI bridge attached made zero calls into this file.
+// - A run with `WITCHBREW_ACCESSIBILITY=1` and the AT-SPI bridge attached made zero calls into this file.
 //
 // Android's tree is also *pull*, not push: TalkBack asks an app's
 // `AccessibilityNodeProvider`, which is Java app code, and there is no JVM to run
 // one. Only nodes built directly over JNI could reach this file.
 //
 // It is kept because it implements the public AOSP contract, in case a future
-// build populates a tree, and because `accessibility.rs` is useful for Cordial's
+// build populates a tree, and because `accessibility.rs` is useful for Witchbrew's
 // own interface. So there is no element tree for automation: reading one would
 // need engine introspection, which ADR-001 and ADR-003 rule out. A control surface
 // has to work in pixels.
@@ -34,7 +34,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace cordial {
+namespace witchbrew {
 
 using jnivm::Class;
 using jnivm::ENV;
@@ -55,22 +55,22 @@ std::shared_ptr<String> S(const char* v) {
 // ------------------------------------------------------------- the gate
 //
 // Apps build no accessibility tree when `AccessibilityManager.isEnabled()` is
-// false. The honest answer on Linux is whether Cordial's AT-SPI bridge attached to
+// false. The honest answer on Linux is whether Witchbrew's AT-SPI bridge attached to
 // the bus, which `accessibility.rs` decides early and reports here through an
 // atomic, so no JNI call blocks on D-Bus.
 //
-// `CORDIAL_ACCESSIBILITY=0`/`=1` forces the answer.
+// `WITCHBREW_ACCESSIBILITY=0`/`=1` forces the answer.
 std::atomic<int> g_a11y_bridge_connected{0};
-} // namespace cordial
+} // namespace witchbrew
 
-extern "C" void cordial_accessibility_set_bridge_connected(int connected) {
-    cordial::g_a11y_bridge_connected.store(connected ? 1 : 0, std::memory_order_release);
+extern "C" void witchbrew_accessibility_set_bridge_connected(int connected) {
+    witchbrew::g_a11y_bridge_connected.store(connected ? 1 : 0, std::memory_order_release);
 }
 
-namespace cordial {
+namespace witchbrew {
 namespace {
 bool accessibility_enabled() {
-    if (const char* e = getenv("CORDIAL_ACCESSIBILITY")) {
+    if (const char* e = getenv("WITCHBREW_ACCESSIBILITY")) {
         if (*e) {
             return *e != '0';
         }
@@ -83,7 +83,7 @@ bool accessibility_enabled() {
 //
 // `AccessibilityNodeInfo` has no object-graph child API (the platform pulls
 // children through a provider), so this is a flat registry, shown by
-// `accessibility.rs` as flat children of one "Cordial" application. Recovering the
+// `accessibility.rs` as flat children of one "Witchbrew" application. Recovering the
 // hierarchy needs to know how the engine would call this.
 //
 // Keyed by an id assigned at `obtain()`, not by pointer, so identity survives the
@@ -152,7 +152,7 @@ constexpr size_t kMaxQueuedEvents = 256; // bounded: a stuck consumer must not l
 
 // ---------------------------------------------------------------- Rect
 //
-// `android.graphics.Rect`: four public fields, no behaviour Cordial needs.
+// `android.graphics.Rect`: four public fields, no behaviour Witchbrew needs.
 // Both directions of `AccessibilityNodeInfo.{set,get}BoundsInScreen` have the
 // *caller* (Roblox's native code) construct the `Rect` via JNI, so the
 // constructor has to resolve, not just field access — see
@@ -345,7 +345,7 @@ public:
     }
     // `packageName` is accepted and dropped: nothing on the AT-SPI side reads
     // it (there is no equivalent concept once the node is flattened into
-    // Cordial's own application), but the call still has to resolve rather
+    // Witchbrew's own application), but the call still has to resolve rather
     // than land on an unresolved-symbol stub.
     void setPackageNameCs(ENV*, std::shared_ptr<CharSequence>) {}
     void setPackageNameStr(ENV*, std::shared_ptr<String>) {}
@@ -529,7 +529,7 @@ public:
     // whatever `isEnabled()` returns.
     jboolean isTouchExplorationEnabled(ENV*) { return false; }
 
-    // Accepted and stored nowhere: Cordial's own answer to both of these
+    // Accepted and stored nowhere: Witchbrew's own answer to both of these
     // never changes mid-session (the AT-SPI bridge either connected at
     // startup or it did not), so there is nothing to notify a listener about
     // later. Resolving the call is the point — see the same reasoning on
@@ -577,18 +577,18 @@ void register_accessibility_classes(ENV* env) {
     AccessibilityManager::Register(env);
 }
 
-} // namespace cordial
+} // namespace witchbrew
 
 // -------------------------------------------------------------- Rust FFI
 //
-// Bounded, buffer-copy style throughout, matching `cordial_textbox_text`'s
+// Bounded, buffer-copy style throughout, matching `witchbrew_textbox_text`'s
 // convention elsewhere in this directory: fixed-size C structs and
 // length-prefixed string copies rather than anything that hands ownership of
 // a C++ container across the boundary.
 
 extern "C" {
 
-struct CordialA11yNode {
+struct WitchbrewA11yNode {
     unsigned id;
     char class_name[128];
     char text[256];
@@ -605,7 +605,7 @@ struct CordialA11yNode {
     unsigned action_count;
 };
 
-static void fill_node(const cordial::NodeState& n, CordialA11yNode* out) {
+static void fill_node(const witchbrew::NodeState& n, WitchbrewA11yNode* out) {
     out->id = n.id;
     std::snprintf(out->class_name, sizeof(out->class_name), "%s", n.class_name.c_str());
     std::snprintf(out->text, sizeof(out->text), "%s", n.text.c_str());
@@ -625,12 +625,12 @@ static void fill_node(const cordial::NodeState& n, CordialA11yNode* out) {
 
 /// Copy up to `max` live nodes into `out`. Returns the number written — not
 /// the total live count, which callers get from
-/// `cordial_accessibility_node_count` if they need to size the buffer first.
-size_t cordial_accessibility_snapshot(CordialA11yNode* out, size_t max) {
+/// `witchbrew_accessibility_node_count` if they need to size the buffer first.
+size_t witchbrew_accessibility_snapshot(WitchbrewA11yNode* out, size_t max) {
     if (!out || max == 0) return 0;
-    std::lock_guard<std::mutex> lock(cordial::g_registry_mutex);
+    std::lock_guard<std::mutex> lock(witchbrew::g_registry_mutex);
     size_t n = 0;
-    for (const auto& kv : cordial::g_registry) {
+    for (const auto& kv : witchbrew::g_registry) {
         if (n >= max) break;
         fill_node(kv.second, &out[n]);
         ++n;
@@ -638,25 +638,25 @@ size_t cordial_accessibility_snapshot(CordialA11yNode* out, size_t max) {
     return n;
 }
 
-size_t cordial_accessibility_node_count() {
-    std::lock_guard<std::mutex> lock(cordial::g_registry_mutex);
-    return cordial::g_registry.size();
+size_t witchbrew_accessibility_node_count() {
+    std::lock_guard<std::mutex> lock(witchbrew::g_registry_mutex);
+    return witchbrew::g_registry.size();
 }
 
-unsigned cordial_accessibility_generation() {
-    return cordial::g_registry_generation.load(std::memory_order_acquire);
+unsigned witchbrew_accessibility_generation() {
+    return witchbrew::g_registry_generation.load(std::memory_order_acquire);
 }
 
 /// Inject one node into the registry, bypassing JNI. Test-only: it lets the AT-SPI
 /// half be exercised with `busctl` or `accerciser` without an engine. Returns the
 /// node id.
-unsigned cordial_accessibility_test_seed_node(const char* class_name, const char* text,
+unsigned witchbrew_accessibility_test_seed_node(const char* class_name, const char* text,
                                               const char* content_description, int left, int top,
                                               int right, int bottom, unsigned state) {
-    unsigned id = cordial::g_next_id.fetch_add(1, std::memory_order_relaxed);
+    unsigned id = witchbrew::g_next_id.fetch_add(1, std::memory_order_relaxed);
     {
-        std::lock_guard<std::mutex> lock(cordial::g_registry_mutex);
-        auto& n = cordial::locked_node(id);
+        std::lock_guard<std::mutex> lock(witchbrew::g_registry_mutex);
+        auto& n = witchbrew::locked_node(id);
         n.id = id;
         n.class_name = class_name ? class_name : "";
         n.text = text ? text : "";
@@ -667,27 +667,27 @@ unsigned cordial_accessibility_test_seed_node(const char* class_name, const char
         n.bottom = bottom;
         n.state = state;
     }
-    cordial::g_registry_generation.fetch_add(1, std::memory_order_acq_rel);
+    witchbrew::g_registry_generation.fetch_add(1, std::memory_order_acq_rel);
     return id;
 }
 
 /// Drop every node, seeded or real. Test-only, same reasoning as
-/// `cordial_accessibility_test_seed_node`.
-void cordial_accessibility_test_clear() {
-    std::lock_guard<std::mutex> lock(cordial::g_registry_mutex);
-    cordial::g_registry.clear();
-    cordial::g_registry_generation.fetch_add(1, std::memory_order_acq_rel);
+/// `witchbrew_accessibility_test_seed_node`.
+void witchbrew_accessibility_test_clear() {
+    std::lock_guard<std::mutex> lock(witchbrew::g_registry_mutex);
+    witchbrew::g_registry.clear();
+    witchbrew::g_registry_generation.fetch_add(1, std::memory_order_acq_rel);
 }
 
 /// Dequeue one pending `sendAccessibilityEvent`. Returns 1 with `*event_type` and
 /// the buffers filled, 0 if the queue was empty. Drain in a loop: the engine can
 /// send faster than a poll loop reads.
-int cordial_accessibility_next_event(int* event_type, char* class_name_buf, int cn_len,
+int witchbrew_accessibility_next_event(int* event_type, char* class_name_buf, int cn_len,
                                      char* text_buf, int text_len) {
-    std::lock_guard<std::mutex> lock(cordial::g_event_mutex);
-    if (cordial::g_event_queue.empty()) return 0;
-    cordial::PendingEvent ev = cordial::g_event_queue.front();
-    cordial::g_event_queue.erase(cordial::g_event_queue.begin());
+    std::lock_guard<std::mutex> lock(witchbrew::g_event_mutex);
+    if (witchbrew::g_event_queue.empty()) return 0;
+    witchbrew::PendingEvent ev = witchbrew::g_event_queue.front();
+    witchbrew::g_event_queue.erase(witchbrew::g_event_queue.begin());
     if (event_type) *event_type = ev.event_type;
     if (class_name_buf && cn_len > 0) {
         std::snprintf(class_name_buf, static_cast<size_t>(cn_len), "%s", ev.class_name.c_str());

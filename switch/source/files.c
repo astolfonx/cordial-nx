@@ -97,15 +97,15 @@ int64_t k_result(int64_t r) {
 // ---- paths
 
 static const struct { const char *android, *sd; } g_roots[] = {
-    {ENGINE_DIR, CORDIAL_DIR "/lib"},
-    {"/data/data/com.roblox.client/assets", CORDIAL_DIR "/assets"},
-    {"/data/data/com.roblox.client", CORDIAL_DIR "/data"},
-    {"/data/user/0/com.roblox.client", CORDIAL_DIR "/data"},
-    {"/data/local/tmp", CORDIAL_DIR "/tmp"},
-    {"/tmp", CORDIAL_DIR "/tmp"},
-    {"/storage/emulated/0", CORDIAL_DIR "/sdcard"},
-    {"/sdcard", CORDIAL_DIR "/sdcard"},
-    {"/system", CORDIAL_DIR "/system"},
+    {ENGINE_DIR, WITCHBREW_DIR "/lib"},
+    {"/data/data/com.roblox.client/assets", WITCHBREW_DIR "/assets"},
+    {"/data/data/com.roblox.client", WITCHBREW_DIR "/data"},
+    {"/data/user/0/com.roblox.client", WITCHBREW_DIR "/data"},
+    {"/data/local/tmp", WITCHBREW_DIR "/tmp"},
+    {"/tmp", WITCHBREW_DIR "/tmp"},
+    {"/storage/emulated/0", WITCHBREW_DIR "/sdcard"},
+    {"/sdcard", WITCHBREW_DIR "/sdcard"},
+    {"/system", WITCHBREW_DIR "/system"},
 };
 
 bool guest_path(const char* path, char* out, size_t len) {
@@ -115,7 +115,7 @@ bool guest_path(const char* path, char* out, size_t len) {
         n = snprintf(out, len, "sdmc:");
         path += 5;
     } else if (*path != '/') {
-        n = snprintf(out, len, CORDIAL_DIR "/data/");
+        n = snprintf(out, len, WITCHBREW_DIR "/data/");
     } else {
         size_t i = 0, k = 0;
         for (; i < sizeof g_roots / sizeof *g_roots; i++) {
@@ -126,7 +126,7 @@ bool guest_path(const char* path, char* out, size_t len) {
             n = snprintf(out, len, "%s", g_roots[i].sd);
             path += k;
         } else {
-            n = snprintf(out, len, CORDIAL_DIR "/root");  // kept apart, so it can be seen
+            n = snprintf(out, len, WITCHBREW_DIR "/root");  // kept apart, so it can be seen
         }
     }
     // FAT forbids these in a name; Linux does not.
@@ -143,7 +143,7 @@ bool guest_path(const char* path, char* out, size_t len) {
 }
 
 void guest_visible_path(const char* sd, char* out, size_t len) {
-    if (!strncmp(sd, CORDIAL_DIR "/lib/", sizeof CORDIAL_DIR + 4)) snprintf(out, len, ENGINE_DIR "/%s", sd + sizeof CORDIAL_DIR + 4);
+    if (!strncmp(sd, WITCHBREW_DIR "/lib/", sizeof WITCHBREW_DIR + 4)) snprintf(out, len, ENGINE_DIR "/%s", sd + sizeof WITCHBREW_DIR + 4);
     else snprintf(out, len, "%s", sd);
 }
 
@@ -192,7 +192,7 @@ char* proc_maps(size_t* len) {
             if (m) guest_visible_path(module_path(m), shown, sizeof shown);
             else if (type == MemType_Heap) snprintf(shown, sizeof shown, "[heap]");
             else if (type == MemType_MappedMemory) snprintf(shown, sizeof shown, "[anon:stack]");
-            else if (a <= self && self < end) snprintf(shown, sizeof shown, "cordial.nro");
+            else if (a <= self && self < end) snprintf(shown, sizeof shown, "witchbrew.nro");
             map_line(f, a, end, (int)(mi.perm & 7), shown);
         }
         if (end <= a) break;  // the last block runs to the end of the space
@@ -470,7 +470,7 @@ _Static_assert(sizeof(LinuxStatfs) == 120, "asm-generic/statfs.h");
 
 static int64_t statfs_sd(LinuxStatfs* o) {
     struct statvfs v;
-    int64_t r = k_result(statvfs(CORDIAL_DIR, &v));
+    int64_t r = k_result(statvfs(WITCHBREW_DIR, &v));
     if (r) return r;
     memset(o, 0, sizeof *o);
     o->type = 0x4d44;
@@ -541,7 +541,7 @@ static void write_fonts(void) {
     for (size_t i = 0; i < sizeof want / sizeof *want; i++) {
         char p[FS_MAX_PATH];
         struct stat s;
-        snprintf(p, sizeof p, CORDIAL_DIR "/system/fonts/%s", want[i].name);
+        snprintf(p, sizeof p, WITCHBREW_DIR "/system/fonts/%s", want[i].name);
         if (!stat(p, &s) && s.st_size) continue;
         if (!open && R_FAILED(plInitialize(PlServiceType_User))) return logf_("no shared fonts");
         open = true;
@@ -570,13 +570,13 @@ void files_make_dirs(void) {
     };
     for (size_t i = 0; i < sizeof tree / sizeof *tree; i++) {
         char p[FS_MAX_PATH];
-        snprintf(p, sizeof p, CORDIAL_DIR "/data/%s/", tree[i]);
+        snprintf(p, sizeof p, WITCHBREW_DIR "/data/%s/", tree[i]);
         make_parents(p);
     }
     // The engine's curl reads its trust store from here, not from the assets.
-    copy_file(CORDIAL_DIR "/assets/ssl/cacert.pem", CORDIAL_DIR "/data/exe/cacert.pem");
-    copy_file(CORDIAL_DIR "/assets/ssl/cacert.pem", CORDIAL_DIR "/data/files/exe/cacert.pem");
-    char fonts[] = CORDIAL_DIR "/system/fonts/";
+    copy_file(WITCHBREW_DIR "/assets/ssl/cacert.pem", WITCHBREW_DIR "/data/exe/cacert.pem");
+    copy_file(WITCHBREW_DIR "/assets/ssl/cacert.pem", WITCHBREW_DIR "/data/files/exe/cacert.pem");
+    char fonts[] = WITCHBREW_DIR "/system/fonts/";
     make_parents(fonts);
     write_fonts();
 }

@@ -12,12 +12,12 @@
 // has no runtime, so it keeps the last one here.
 static std::string g_unresolved;
 static int g_unresolved_count = 0;
-extern "C" void cordial_unimplemented_record(unsigned int, const char* detail) {
+extern "C" void witchbrew_unimplemented_record(unsigned int, const char* detail) {
     g_unresolved = detail;
     ++g_unresolved_count;
 }
-extern "C" void cordial_log(int, const char*, const char*) {}
-extern "C" bool cordial_log_enabled(int, const char*) { return false; }
+extern "C" void witchbrew_log(int, const char*, const char*) {}
+extern "C" bool witchbrew_log_enabled(int, const char*) { return false; }
 
 namespace {
 
@@ -33,7 +33,7 @@ void require(bool ok, const char* what) {
 int main() {
     jnivm::VM vm;
     auto env = vm.GetEnv();
-    cordial::register_quote_interface(env.get());
+    witchbrew::register_quote_interface(env.get());
     JNIEnv* jni = vm.GetJNIEnv();
 
     jclass cls = jni->FindClass("com/roblox/engine/jni/NativeQuoteInterface");
