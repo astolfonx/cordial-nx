@@ -66,7 +66,7 @@ tools() {
   fetch libdrm_nouveau https://github.com/devkitPro/libdrm_nouveau 137265185c95cf58ce94c7afecba14f895dac2a7
   fetch switch-tools https://github.com/switchbrew/switch-tools 22756068dd0ed6ff9734c59cb4f99ebd3f62555b
   fetch lz4 https://github.com/lz4/lz4 401e54b2d456bb3f65907fec80fc9e7ab5ee5f6a
-  git -C "$ROOT" submodule update --init third_party/libjnivm
+  [ -f "$ROOT/third_party/libjnivm/CMakeLists.txt" ] || git -C "$ROOT" submodule update --init third_party/libjnivm 2>/dev/null || true
   # AOSP's flex, bison and m4 for x86-64 Linux, for machines without them.
   if ! command -v flex bison m4 >/dev/null || [ "$(command -v flex bison m4 | wc -l)" != 3 ]; then
     if [ "$IS_WIN" = 1 ]; then
