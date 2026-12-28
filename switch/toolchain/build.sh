@@ -125,7 +125,27 @@ mesa() {
   SRC=$W/libdrm_nouveau/source; ls "$SRC"/*.c | objects drm -std=gnu11 -O2 -w -I"$W/libdrm_nouveau/include"
   rm -f "$W/lib/libdrm_nouveau.a"; aarch64-none-elf-ar rcs "$W/lib/libdrm_nouveau.a" "$W"/obj/drm/*.o
   printf 'Name: libdrm_nouveau\nDescription: nouveau over nvservices\nVersion: 9.9.99\nLibs: -L%s/lib -ldrm_nouveau\nCflags: -I%s/libdrm_nouveau/include\n' "$W" "$W" > "$W/pc/libdrm_nouveau.pc"
-  cat > "$W/cross.txt" <<END
+  if [ "$IS_WIN" = 1 ]; then
+    cat > "$W/cross.txt" <<END
+[binaries]
+c = ['sh', '$W/wrap/mcc']
+cpp = ['sh', '$W/wrap/mc++']
+ar = ['sh', '$W/wrap/aarch64-none-elf-ar']
+strip = 'true'
+pkg-config = ['sh', '$W/wrap/pkgconf']
+[properties]
+needs_exe_wrapper = true
+[built-in options]
+c_args = ['-DHAVE_TIMESPEC_GET', '-w']
+cpp_args = ['-DHAVE_TIMESPEC_GET', '-w']
+[host_machine]
+system = 'horizon'
+cpu_family = 'aarch64'
+cpu = 'cortex-a57'
+endian = 'little'
+END
+  else
+    cat > "$W/cross.txt" <<END
 [binaries]
 c = '$W/wrap/mcc'
 cpp = '$W/wrap/mc++'
@@ -143,6 +163,7 @@ cpu_family = 'aarch64'
 cpu = 'cortex-a57'
 endian = 'little'
 END
+  fi
   { [ -e "$W/obj/mesa/build.ninja" ] || MSYS2_ARG_CONV_EXCL="--prefix=" meson setup --buildtype=plain --optimization=2 -Dlmsensors=false --cross-file="$W/cross.txt" \
       --default-library=static -Db_ndebug=true --prefix="$W/mesa-out" --libdir=lib "$W/obj/mesa" "$W/mesa"
     ninja -C "$W/obj/mesa" install; } > "$W/log/mesa.log" 2>&1 || { grep -m5 "error:\|ERROR" "$W/log/mesa.log"; exit 1; }
