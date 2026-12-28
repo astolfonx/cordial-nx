@@ -84,9 +84,13 @@ tools() {
       chmod +x "$W/wrap/$t"
     done
   fi
-  # Into a copy: the submodule stays as it is checked out.
+  # Into a copy: the submodule stays as it is checked out (or fetch directly in a standalone repo).
   if [ ! -d "$W/libjnivm" ]; then
-    cp -r "$ROOT/third_party/libjnivm" "$W/libjnivm"; rm -rf "$W/libjnivm/.git"
+    if [ -f "$ROOT/third_party/libjnivm/CMakeLists.txt" ]; then
+      cp -r "$ROOT/third_party/libjnivm" "$W/libjnivm"; rm -rf "$W/libjnivm/.git"
+    else
+      fetch libjnivm https://github.com/ChristopherHX/libjnivm f24b98c198fcc5c59a68d1efadd3f5791eb01c2e
+    fi
     patch -s -d "$W/libjnivm" -p1 < "$ROOT/patches/0009-libjnivm-say-what-was-not-found.patch"
   fi
   [ -e "$W/libnx/.patched" ] || { git -C "$W/libnx" apply "$HERE/patches/libnx-clang.patch"; touch "$W/libnx/.patched"; }
