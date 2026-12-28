@@ -43,12 +43,15 @@ objects() {
 }
 
 tools() {
-  if [ ! -x "$VENV_BIN/meson" ] && [ ! -x "$VENV_BIN/meson.exe" ]; then
+  if [ "$IS_WIN" = 1 ] && command -v meson >/dev/null; then
+    : # Using system MSYS2 UCRT64 meson/python/mako
+  elif [ ! -x "$VENV_BIN/meson" ] && [ ! -x "$VENV_BIN/meson.exe" ]; then
     python3 -m venv "$W/venv"
     if [ -d "$W/venv/Scripts" ]; then VENV_BIN=$W/venv/Scripts; else VENV_BIN=$W/venv/bin; fi
     export PATH=$W/wrap:$VENV_BIN:$PATH
     if [ "$IS_WIN" = 1 ]; then
-      pip install -q meson==1.5.2 mako packaging setuptools==80.9.0
+      echo "build.sh: meson not found. In MSYS2 UCRT64 install it with: pacman -S --needed mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-python-mako mingw-w64-ucrt-x86_64-python-setuptools" >&2
+      exit 1
     else
       pip install -q ziglang==0.17.1 cmake ninja meson==1.5.2 mako packaging setuptools==80.9.0
     fi
