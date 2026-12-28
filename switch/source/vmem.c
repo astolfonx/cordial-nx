@@ -232,11 +232,16 @@ static bool commit(Region* r, uint64_t g) {
             u32 dp = 0, sp = 0;
             svcQueryMemory(&dm, &dp, dst);
             svcQueryMemory(&sm, &sp, (uint64_t)src);
-            logf_("vmem: cannot back %#llx+%#llx from %#llx: %#x (dst %#llx+%#llx t=%u p=%u, src %#llx+%#llx t=%u p=%u)",
+            logf_("vmem: cannot back %#llx+%#llx from %#llx: %#x (dst %#llx+%#llx t=%u p=%u a=%#x, src %#llx+%#llx t=%u p=%u a=%#x)",
                   (unsigned long long)dst, (unsigned long long)(n * GRANULE), (unsigned long long)src, rc,
-                  (unsigned long long)dm.addr, (unsigned long long)dm.size, dm.type, dm.perm,
-                  (unsigned long long)sm.addr, (unsigned long long)sm.size, sm.type, sm.perm);
-            granules_put(src, n);
+                  (unsigned long long)dm.addr, (unsigned long long)dm.size, dm.type, dm.perm, dm.attr,
+                  (unsigned long long)sm.addr, (unsigned long long)sm.size, sm.type, sm.perm, sm.attr);
+            if (rc == 0xd401 && n > 1) {
+                granules_put(src, n);
+                n /= 2;
+                continue;
+            }
+            if (rc != 0xd401) granules_put(src, n);
             break;
         }
         for (uint64_t i = 0; i < n; i++) r->backing[at + i] = src + i * GRANULE;
