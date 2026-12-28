@@ -181,6 +181,14 @@ int g_pthread_create(g_pthread_t* out, const g_attr_t* attr, void* (*fn)(void*),
     // 0x3B is the one priority Horizon time-slices on the application cores.
     // At any other, a thread that spins starves the rest of its core.
     Result rc = threadCreate(&t->thread, thread_main, t, NULL, stack, 0x3B, -2);
+    for (int tries = 0; rc == 0xd401 && tries < 8; tries++) {
+        // The heap gave memory with a kernel attribute (e.g. IsBorrowed); try a fresh chunk.
+        void* alt = memalign(PAGE, stack);
+        if (!alt) break;
+        rc = threadCreate(&t->thread, thread_main, t, alt, stack, 0x3B, -2);
+        if (R_SUCCEEDED(rc)) break;
+        if (rc != 0xd401) free(alt);
+    }
     if (R_FAILED(rc)) {
         logf_("threadCreate, %zu KB of stack: %#x", stack >> 10, rc);
         free((void*)t->exc_lo);
