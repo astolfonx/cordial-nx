@@ -319,6 +319,23 @@ CpuRunResult CpuBackend::run(uint64_t max_steps) {
                     if (svc_id == 0x05 || svc_id == 0x14) {
                         uc_mem_unmap(engine, map_addr, static_cast<size_t>(map_size));
                     }
+                    // SetMemoryPermission / SetMemoryAttribute change permissions
+                    // on existing regions.  Re-map affected regions in Unicorn so
+                    // that write-protected pages become writable (or vice versa).
+                    if (svc_id == 0x02 || svc_id == 0x03) {
+                        const uint64_t addr = c->self->state_.x[0];
+                        const uint64_t size = c->self->state_.x[1];
+                        for (auto& r : const_cast<std::vector<MemoryRegion>&>(c->mem->regions())) {
+                            if (addr >= r.base && addr < r.base + r.size) {
+                                uint32_t prot = UC_PROT_READ;
+                                if (r.perm & PermW) prot |= UC_PROT_WRITE;
+                                if (r.perm & PermX) prot |= UC_PROT_EXEC;
+                                uc_mem_map_ptr(engine, r.base, static_cast<size_t>(r.size),
+                                               prot, r.backing.data());
+                                break;
+                            }
+                        }
+                    }
                     // If SetHeapSize grew the heap, mirror the new mapping into Unicorn.
                     if (c->mem->heap_size() != old_heap && c->mem->heap_size() > 0) {
                         for (auto& r : const_cast<std::vector<MemoryRegion>&>(c->mem->regions())) {
