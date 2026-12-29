@@ -399,14 +399,15 @@ CpuRunResult CpuBackend::run(uint64_t max_steps) {
                                             void* user_data) -> bool {
                     auto* c = static_cast<HookCtx*>(user_data);
                     if (addr < 0x10000ULL || addr >= 0x8000000000ULL) return false;
-                    const uint64_t page_base = addr & ~kPageMask;
-                    // Find the region containing this page and promote it to writable.
+                    // Find the region containing this address and promote it to writable.
                     for (auto& r : const_cast<std::vector<MemoryRegion>&>(c->mem->regions())) {
                         if (addr >= r.base && addr < r.base + r.size) {
                             r.perm |= PermW;
                             uint32_t prot = UC_PROT_READ;
                             if (r.perm & PermW) prot |= UC_PROT_WRITE;
                             if (r.perm & PermX) prot |= UC_PROT_EXEC;
+                            // Unmap first — uc_mem_map_ptr fails on already-mapped memory.
+                            uc_mem_unmap(engine, r.base, static_cast<size_t>(r.size));
                             return uc_mem_map_ptr(engine, r.base, static_cast<size_t>(r.size),
                                                   prot, r.backing.data()) == UC_ERR_OK;
                         }
