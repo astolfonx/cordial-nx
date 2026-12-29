@@ -60,6 +60,44 @@ constexpr uint32_t kSvcOutputDebugString = 0x27;
 constexpr uint32_t kSvcGetInfo = 0x29;
 constexpr uint32_t kSvcMapProcessCodeMemory = 0x4B;
 constexpr uint32_t kSvcUnmapProcessCodeMemory = 0x4C;
+constexpr uint32_t kSvcGetProcessId = 0x0F;
+constexpr uint32_t kSvcDuplicateHandle = 0x10;
+constexpr uint32_t kSvcSendSyncRequestLarge = 0x20;
+constexpr uint32_t kSvcGetProcessId2 = 0x23;
+constexpr uint32_t kSvcGetThreadId2 = 0x24;
+constexpr uint32_t kSvcGetSystemInfo = 0x28;
+constexpr uint32_t kSvcOpenSession = 0x2A;
+constexpr uint32_t kSvcLaunchProcess = 0x2B;
+constexpr uint32_t kSvcGetNextTimeout = 0x30;
+constexpr uint32_t kSvcGetSystemTime = 0x31;
+constexpr uint32_t kSvcGetSystemTimeWide = 0x32;
+constexpr uint32_t kSvcInitializeResourceLimit = 0x40;
+constexpr uint32_t kSvcAllocateResource = 0x41;
+constexpr uint32_t kSvcReleaseResource = 0x42;
+constexpr uint32_t kSvcGetProcessResourceLimit = 0x48;
+constexpr uint32_t kSvcSetProcessResourceLimit = 0x49;
+constexpr uint32_t kSvcCreateSession = 0x50;
+constexpr uint32_t kSvcCreateSessionEndpoint = 0x51;
+constexpr uint32_t kSvcGetObjectInfo = 0x60;
+constexpr uint32_t kSvcGetObjectInfo2 = 0x61;
+constexpr uint32_t kSvcGetKernelInfo = 0x70;
+constexpr uint32_t kSvcGetKernelInfo2 = 0x71;
+constexpr uint32_t kSvcGetKernelInfo3 = 0x72;
+constexpr uint32_t kSvcGetKernelInfo4 = 0x73;
+constexpr uint32_t kSvcGetKernelInfo5 = 0x74;
+constexpr uint32_t kSvcGetKernelInfo6 = 0x75;
+constexpr uint32_t kSvcGetKernelInfo7 = 0x76;
+constexpr uint32_t kSvcGetKernelInfo8 = 0x77;
+constexpr uint32_t kSvcGetKernelInfo9 = 0x78;
+constexpr uint32_t kSvcGetKernelInfoA = 0x79;
+constexpr uint32_t kSvcGetKernelInfoB = 0x7A;
+constexpr uint32_t kSvcGetKernelInfoC = 0x7B;
+constexpr uint32_t kSvcGetKernelInfoD = 0x7C;
+constexpr uint32_t kSvcGetKernelInfoE = 0x7D;
+constexpr uint32_t kSvcGetKernelInfoF = 0x7E;
+constexpr uint32_t kSvcGetKernelInfo10 = 0x7F;
+constexpr uint32_t kSvcGetKernelInfo11 = 0x90;
+constexpr uint32_t kSvcGetKernelInfo12 = 0x91;
 
 std::string hex64(uint64_t v) {
     char buf[24];
@@ -105,6 +143,44 @@ const char* svc_name(uint32_t id) {
         case kSvcGetInfo: return "GetInfo";
         case kSvcMapProcessCodeMemory: return "MapProcessCodeMemory";
         case kSvcUnmapProcessCodeMemory: return "UnmapProcessCodeMemory";
+        case kSvcGetProcessId: return "GetProcessId";
+        case kSvcDuplicateHandle: return "DuplicateHandle";
+        case kSvcSendSyncRequestLarge: return "SendSyncRequestLarge";
+        case kSvcGetProcessId2: return "GetProcessId2";
+        case kSvcGetThreadId2: return "GetThreadId2";
+        case kSvcGetSystemInfo: return "GetSystemInfo";
+        case kSvcOpenSession: return "OpenSession";
+        case kSvcLaunchProcess: return "LaunchProcess";
+        case kSvcGetNextTimeout: return "GetNextTimeout";
+        case kSvcGetSystemTime: return "GetSystemTime";
+        case kSvcGetSystemTimeWide: return "GetSystemTimeWide";
+        case kSvcInitializeResourceLimit: return "InitializeResourceLimit";
+        case kSvcAllocateResource: return "AllocateResource";
+        case kSvcReleaseResource: return "ReleaseResource";
+        case kSvcGetProcessResourceLimit: return "GetProcessResourceLimit";
+        case kSvcSetProcessResourceLimit: return "SetProcessResourceLimit";
+        case kSvcCreateSession: return "CreateSession";
+        case kSvcCreateSessionEndpoint: return "CreateSessionEndpoint";
+        case kSvcGetObjectInfo: return "GetObjectInfo";
+        case kSvcGetObjectInfo2: return "GetObjectInfo2";
+        case kSvcGetKernelInfo: return "GetKernelInfo";
+        case kSvcGetKernelInfo2: return "GetKernelInfo2";
+        case kSvcGetKernelInfo3: return "GetKernelInfo3";
+        case kSvcGetKernelInfo4: return "GetKernelInfo4";
+        case kSvcGetKernelInfo5: return "GetKernelInfo5";
+        case kSvcGetKernelInfo6: return "GetKernelInfo6";
+        case kSvcGetKernelInfo7: return "GetKernelInfo7";
+        case kSvcGetKernelInfo8: return "GetKernelInfo8";
+        case kSvcGetKernelInfo9: return "GetKernelInfo9";
+        case kSvcGetKernelInfoA: return "GetKernelInfoA";
+        case kSvcGetKernelInfoB: return "GetKernelInfoB";
+        case kSvcGetKernelInfoC: return "GetKernelInfoC";
+        case kSvcGetKernelInfoD: return "GetKernelInfoD";
+        case kSvcGetKernelInfoE: return "GetKernelInfoE";
+        case kSvcGetKernelInfoF: return "GetKernelInfoF";
+        case kSvcGetKernelInfo10: return "GetKernelInfo10";
+        case kSvcGetKernelInfo11: return "GetKernelInfo11";
+        case kSvcGetKernelInfo12: return "GetKernelInfo12";
         default: return "Unknown";
     }
 }
@@ -805,6 +881,179 @@ bool SvcDispatcher::dispatch(uint32_t svc_id, CpuState& state) {
         }
         case kSvcUnmapProcessCodeMemory: {
             state.x[0] = mem_.unmap_memory(state.x[1], state.x[2], state.x[3]);
+            return true;
+        }
+        case kSvcGetProcessId:
+        case kSvcGetProcessId2:
+            state.x[0] = kResultSuccess;
+            state.x[1] = 1;  // process ID
+            return true;
+        case kSvcDuplicateHandle: {
+            // x0 = source handle, x1 = out handle pointer
+            const uint32_t src = static_cast<uint32_t>(state.x[0]);
+            const uint64_t out_ptr = state.x[1];
+            const uint32_t new_handle = next_handle_++;
+            if (out_ptr != 0) {
+                mem_.write(out_ptr, &new_handle, sizeof(new_handle));
+            }
+            state.x[0] = kResultSuccess;
+            return true;
+        }
+        case kSvcSendSyncRequestLarge: {
+            state.x[0] = handle_ipc(state, state.tpidrro_el0) ? kResultSuccess : kResultNotImplemented;
+            yield_to_ready(state);
+            return true;
+        }
+        case kSvcGetThreadId2: {
+            state.x[0] = kResultSuccess;
+            state.x[1] = 1;
+            return true;
+        }
+        case kSvcGetSystemInfo: {
+            // x1 = info type: 0=SystemInfo, 1=FirmwareInfo
+            const uint32_t info_type = static_cast<uint32_t>(state.x[1]);
+            if (info_type == 0) {
+                // SystemInfo: write a minimal struct (8 words)
+                const uint64_t system_info[8] = {
+                    0x1,          // architecture
+                    0x1,          // hardware model
+                    0x1,          // hardware revision
+                    0x1,          // firmware version major
+                    0x0,          // firmware version minor
+                    0x0,          // firmware version micro
+                    0x0,          // reserved
+                    0x0,          // reserved
+                };
+                mem_.write(state.x[0], system_info, sizeof(system_info));
+                state.x[0] = kResultSuccess;
+            } else {
+                state.x[0] = kResultNotImplemented;
+            }
+            return true;
+        }
+        case kSvcOpenSession: {
+            // x1 = out session handle pointer
+            const uint64_t out_ptr = state.x[1];
+            const uint32_t handle = next_handle_++;
+            if (out_ptr != 0) {
+                mem_.write(out_ptr, &handle, sizeof(handle));
+            }
+            state.x[0] = kResultSuccess;
+            return true;
+        }
+        case kSvcLaunchProcess: {
+            // x0 = process id, x1 = program id, x2 = launch flags
+            state.x[0] = kResultNotImplemented;
+            return true;
+        }
+        case kSvcGetNextTimeout: {
+            state.x[0] = kResultSuccess;
+            state.x[1] = 0;  // no next timeout
+            return true;
+        }
+        case kSvcGetSystemTime: {
+            // x0 = out tick pointer
+            const uint64_t out_ptr = state.x[0];
+            ticks_ += 1000;
+            if (out_ptr != 0) {
+                mem_.write(out_ptr, &ticks_, sizeof(ticks_));
+            }
+            state.x[0] = kResultSuccess;
+            return true;
+        }
+        case kSvcGetSystemTimeWide: {
+            // x0 = out tick pointer
+            const uint64_t out_ptr = state.x[0];
+            ticks_ += 1000;
+            if (out_ptr != 0) {
+                mem_.write(out_ptr, &ticks_, sizeof(ticks_));
+            }
+            state.x[0] = kResultSuccess;
+            return true;
+        }
+        case kSvcInitializeResourceLimit: {
+            state.x[0] = kResultSuccess;
+            return true;
+        }
+        case kSvcAllocateResource: {
+            // x0 = out resource pointer, x1 = type, x2 = size
+            const uint64_t out_ptr = state.x[0];
+            const uint64_t size = state.x[2];
+            if (out_ptr == 0 || size == 0) {
+                state.x[0] = kResultInvalidSize;
+                return true;
+            }
+            std::string error;
+            if (!mem_.map_region(MemorySpace::kHeapBase + mem_.heap_size(), size,
+                                  MemoryState::Normal, PermRW, error)) {
+                state.x[0] = kResultOutOfMemory;
+                return true;
+            }
+            state.x[0] = kResultSuccess;
+            return true;
+        }
+        case kSvcReleaseResource: {
+            state.x[0] = kResultSuccess;
+            return true;
+        }
+        case kSvcGetProcessResourceLimit: {
+            state.x[0] = kResultSuccess;
+            state.x[1] = 0;  // resource type
+            state.x[2] = 0;  // current value
+            state.x[3] = 0;  // max value
+            return true;
+        }
+        case kSvcSetProcessResourceLimit: {
+            state.x[0] = kResultSuccess;
+            return true;
+        }
+        case kSvcCreateSession: {
+            // x0 = out session handle, x1 = flags
+            const uint32_t handle = next_handle_++;
+            state.x[0] = kResultSuccess;
+            state.x[1] = handle;
+            return true;
+        }
+        case kSvcCreateSessionEndpoint: {
+            state.x[0] = kResultNotImplemented;
+            return true;
+        }
+        case kSvcGetObjectInfo:
+        case kSvcGetObjectInfo2: {
+            // x0 = out info pointer, x1 = handle, x2 = type
+            const uint64_t out_ptr = state.x[0];
+            if (out_ptr != 0) {
+                const uint32_t info[4] = {0, 0, 0, 0};
+                mem_.write(out_ptr, info, sizeof(info));
+            }
+            state.x[0] = kResultSuccess;
+            return true;
+        }
+        case kSvcGetKernelInfo:
+        case kSvcGetKernelInfo2:
+        case kSvcGetKernelInfo3:
+        case kSvcGetKernelInfo4:
+        case kSvcGetKernelInfo5:
+        case kSvcGetKernelInfo6:
+        case kSvcGetKernelInfo7:
+        case kSvcGetKernelInfo8:
+        case kSvcGetKernelInfo9:
+        case kSvcGetKernelInfoA:
+        case kSvcGetKernelInfoB:
+        case kSvcGetKernelInfoC:
+        case kSvcGetKernelInfoD:
+        case kSvcGetKernelInfoE:
+        case kSvcGetKernelInfoF:
+        case kSvcGetKernelInfo10:
+        case kSvcGetKernelInfo11:
+        case kSvcGetKernelInfo12: {
+            // x1 = info type, x2 = out pointer
+            const uint64_t out_ptr = state.x[2];
+            if (out_ptr != 0) {
+                const uint64_t value = 0;
+                mem_.write(out_ptr, &value, sizeof(value));
+            }
+            state.x[0] = kResultSuccess;
             return true;
         }
         default: {
