@@ -406,10 +406,11 @@ CpuRunResult CpuBackend::run(uint64_t max_steps) {
                             uint32_t prot = UC_PROT_READ;
                             if (r.perm & PermW) prot |= UC_PROT_WRITE;
                             if (r.perm & PermX) prot |= UC_PROT_EXEC;
-                            // Unmap first — uc_mem_map_ptr fails on already-mapped memory.
-                            uc_mem_unmap(engine, r.base, static_cast<size_t>(r.size));
-                            return uc_mem_map_ptr(engine, r.base, static_cast<size_t>(r.size),
-                                                  prot, r.backing.data()) == UC_ERR_OK;
+                            // uc_mem_protect changes permissions on already-mapped
+                            // memory without unmapping — safe inside hook callbacks.
+                            uc_err err = uc_mem_protect(engine, r.base,
+                                                        static_cast<size_t>(r.size), prot);
+                            return err == UC_ERR_OK;
                         }
                     }
                     return false;
