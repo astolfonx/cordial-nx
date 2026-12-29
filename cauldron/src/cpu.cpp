@@ -287,12 +287,17 @@ CpuRunResult CpuBackend::run(uint64_t max_steps) {
                     // mapping arguments before invoking the dispatcher.
                     uint64_t map_addr = 0;
                     uint64_t map_size = 0;
+                    uint64_t perm_addr = 0;
+                    uint64_t perm_size = 0;
                     if (svc_id == 0x04 || svc_id == 0x05) {
                         map_addr = c->self->state_.x[0];
                         map_size = c->self->state_.x[2];
                     } else if (svc_id == 0x13 || svc_id == 0x14) {
                         map_addr = c->self->state_.x[1];
                         map_size = c->self->state_.x[2];
+                    } else if (svc_id == 0x02 || svc_id == 0x03) {
+                        perm_addr = c->self->state_.x[0];
+                        perm_size = c->self->state_.x[1];
                     }
                     if (c->self->on_svc_ && !c->self->on_svc_(svc_id, c->self->state_)) {
                         c->exited = true;
@@ -323,10 +328,8 @@ CpuRunResult CpuBackend::run(uint64_t max_steps) {
                     // on existing regions.  Re-map affected regions in Unicorn so
                     // that write-protected pages become writable (or vice versa).
                     if (svc_id == 0x02 || svc_id == 0x03) {
-                        const uint64_t addr = c->self->state_.x[0];
-                        const uint64_t size = c->self->state_.x[1];
                         for (auto& r : const_cast<std::vector<MemoryRegion>&>(c->mem->regions())) {
-                            if (addr >= r.base && addr < r.base + r.size) {
+                            if (perm_addr >= r.base && perm_addr < r.base + r.size) {
                                 uint32_t prot = UC_PROT_READ;
                                 if (r.perm & PermW) prot |= UC_PROT_WRITE;
                                 if (r.perm & PermX) prot |= UC_PROT_EXEC;
