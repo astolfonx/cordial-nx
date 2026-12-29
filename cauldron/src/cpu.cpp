@@ -392,6 +392,29 @@ CpuRunResult CpuBackend::run(uint64_t max_steps) {
                 }),
                 &ctx, 1, 0);
 
+    uc_hook write_prot_hook = 0;
+    uc_hook_add(uc, &write_prot_hook, UC_HOOK_MEM_WRITE_PROT,
+                reinterpret_cast<void*>(+[](uc_engine* engine, uc_mem_type /*type*/,
+                                            uint64_t addr, int /*size*/, int64_t /*value*/,
+                                            void* user_data) -> bool {
+                    auto* c = static_cast<HookCtx*>(user_data);
+                    if (addr < 0x10000ULL || addr >= 0x8000000000ULL) return false;
+                    const uint64_t page_base = addr & ~kPageMask;
+                    // Find the region containing this page and promote it to writable.
+                    for (auto& r : const_cast<std::vector<MemoryRegion>&>(c->mem->regions())) {
+                        if (addr >= r.base && addr < r.base + r.size) {
+                            r.perm |= PermW;
+                            uint32_t prot = UC_PROT_READ;
+                            if (r.perm & PermW) prot |= UC_PROT_WRITE;
+                            if (r.perm & PermX) prot |= UC_PROT_EXEC;
+                            return uc_mem_map_ptr(engine, r.base, static_cast<size_t>(r.size),
+                                                  prot, r.backing.data()) == UC_ERR_OK;
+                        }
+                    }
+                    return false;
+                }),
+                &ctx, 1, 0);
+
     sync_to_uc(state_);
     uerr = UC_ERR_OK;
     while (ctx.steps < max_steps) {
