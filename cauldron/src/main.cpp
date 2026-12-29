@@ -117,10 +117,17 @@ int main(int argc, char** argv) {
                 break;
             }
             if (res.reason == cauldron::CpuStopReason::UnimplementedInstruction ||
-                res.reason == cauldron::CpuStopReason::MemoryFault ||
-                res.reason == cauldron::CpuStopReason::StepLimit) {
+                res.reason == cauldron::CpuStopReason::MemoryFault) {
                 stop_reason = res.reason;
                 stop_msg = res.message;
+                stop_opcode = res.opcode;
+                break;
+            }
+            // StepLimit means the chunk completed normally — keep going
+            // until the overall max_steps is reached.
+            if (total_steps >= max_steps) {
+                stop_reason = cauldron::CpuStopReason::StepLimit;
+                stop_msg = "reached step limit";
                 stop_opcode = res.opcode;
                 break;
             }
